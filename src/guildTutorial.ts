@@ -498,6 +498,14 @@ export function renderGuildTutorialHost(rt: GuildTutRuntime) {
           return;
         }
 
+        // Nếu có hộp thoại phụ đang mở bên trong Hội (VD: bảng giới thiệu Quỹ Hội) -> tạm nhường để không chặn thao tác
+        if (document.querySelector('.ttc-gd-root .in-modal, .ttc-gd-root .gd-claim-modal')) {
+          missingTargetSinceRef.current = 0;
+          setWaitingJoinBtn(false);
+          setRect(null);
+          return;
+        }
+
         const joinBtn = document.querySelector('[data-guild-tut="join"]') as HTMLElement | null;
         if (joinBtn) {
           missingTargetSinceRef.current = 0;
@@ -648,9 +656,9 @@ export function renderGuildTutorialHost(rt: GuildTutRuntime) {
         )
       : step === 'step2'
         ? t(
-            'Chọn <b>Hội Nhóm</b> để xem các hội chủ tiệm, BXH Hội và điều kiện tham gia nè!',
-            'Tap <b>Guild</b> to browse guilds, view rankings, and check join rules!',
-            'Pilih <b>Grup</b> untuk melihat daftar grup, peringkat & syarat gabung!'
+            'Chọn <b>Hội Nhóm</b> để xem các hội chủ tiệm, rương tuần và điều kiện tham gia nè!',
+            'Tap <b>Guild</b> to browse guilds, weekly chests, and join rules!',
+            'Pilih <b>Grup</b> untuk melihat daftar grup, peti mingguan & syarat gabung!'
           )
         : step3Kind === 'gate'
           ? t(
@@ -660,9 +668,9 @@ export function renderGuildTutorialHost(rt: GuildTutRuntime) {
             )
           : step3Kind === 'lobby'
             ? t(
-                `Tại đây bạn có thể tìm hội theo tên/tag, xem <b>BXH Hội</b> hoặc đạt <b>Cấp ${GUILD_CREATE_LEVEL}</b> để tự lập hội riêng nha!`,
-                `Search guilds by name/tag, check <b>Guild Ranking</b>, or reach <b>Lv.${GUILD_CREATE_LEVEL}</b> to start your own!`,
-                `Cari grup lewat nama/tag, cek <b>Peringkat Grup</b>, atau capai <b>Lv.${GUILD_CREATE_LEVEL}</b> untuk bikin grup sendiri!`
+                `Tại đây bạn có thể tìm hội theo tên/tag, xem quyền lợi hội hoặc đạt <b>Cấp ${GUILD_CREATE_LEVEL}</b> để tự lập hội riêng nha!`,
+                `Search guilds by name/tag, review guild perks, or reach <b>Lv.${GUILD_CREATE_LEVEL}</b> to start your own!`,
+                `Cari grup lewat nama/tag, lihat manfaat grup, atau capai <b>Lv.${GUILD_CREATE_LEVEL}</b> untuk bikin grup sendiri!`
               )
             : joinMode === 'apply'
               ? t(

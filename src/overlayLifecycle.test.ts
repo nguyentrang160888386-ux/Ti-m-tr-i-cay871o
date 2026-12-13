@@ -134,4 +134,11 @@ describe('shouldPauseShopForOverlays', () => {
       assert.equal(shouldPauseShopForOverlays({ [k]: true }), true, `Expected pause for ${k}`);
     }
   });
+
+  it('allows utilities dock check to ignore guildTutorialActive while still pausing for any other overlay', () => {
+    assert.equal(shouldPauseShopForOverlays({ guildTutorialActive: true }), true);
+    assert.equal(shouldPauseShopForOverlays({ guildTutorialActive: false }), false);
+    assert.equal(shouldPauseShopForOverlays({ guildTutorialActive: false, guildOpen: true }), true);
+    assert.equal(shouldPauseShopForOverlays({ guildTutorialActive: false, bagOpen: true }), true);
+  });
 });
