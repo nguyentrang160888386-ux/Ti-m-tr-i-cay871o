@@ -3140,6 +3140,7 @@ async function handleSaveCommit(request, env, user, ctx) {
   invalidateVisitProfileCache(user.uid, ctx);
 
   const prevSavedDay = Math.max(0, Math.floor(Number(existingCloud?.day) || 0));
+  const prevSavedAt = Math.max(0, Math.floor(Number(existingCloud?.updatedAt || existingCloud?.savedAt) || 0));
   const guildDeltaDays = prevSavedDay > 0 ? Math.max(0, Math.min(5, day - prevSavedDay)) : 0;
   const guildPrevState =
     existingCloud && existingCloud.fingerprint === fingerprint
@@ -3165,6 +3166,7 @@ async function handleSaveCommit(request, env, user, ctx) {
             guildPrevState,
             nowMs,
             ctx,
+            prevSavedAt,
           ).catch(() => null)
         : Promise.resolve(),
     ]),
@@ -13301,6 +13303,7 @@ function toCompactLbGuildBadgeSrv(raw, nowMs) {
     lv: clean.level,
   };
   if (clean.equippedFrame) out.fr = clean.equippedFrame;
+  if (clean.equippedBadge) out.bd = clean.equippedBadge;
   if (clean.equippedFlag) out.fl = clean.equippedFlag;
   if (clean.rankTitle) {
     out.rt = {
@@ -13390,8 +13393,24 @@ function extractGuildDailyMetricsFromStateSrv(state) {
   };
 }
 
+function shouldResetGuildDayTaskBaseSrv(base, state) {
+  if (!base || !state) return false;
+  const curDay = Math.max(1, Math.floor(Number(state.day) || 1));
+  const curTotalServed = Math.max(0, Math.floor(Number(state.totalServed) || 0));
+  const baseDay = Math.max(1, Math.floor(Number(base.day) || 1));
+  const baseServed = Math.max(0, Math.floor(Number(base.totalServed) || 0));
+  const baseTodayDay = Math.max(1, Math.floor(Number(base.todayDay) || baseDay));
+  const curTodayDay = Math.max(1, Math.floor(Number(state?.today?.day) || curDay));
+  if (curDay < baseDay) return true;
+  if (curTotalServed < baseServed) return true;
+  if (baseTodayDay > curTodayDay && curDay <= baseDay) return true;
+  return false;
+}
+
 function computeGuildDailyMetricDeltasSrv(state, base) {
-  if (!state || !base) return { served: 0, satisfied: 0, revenue: 0, profit: 0, days: 0, goodDays: 0 };
+  if (!state || !base || shouldResetGuildDayTaskBaseSrv(base, state)) {
+    return { served: 0, satisfied: 0, revenue: 0, profit: 0, days: 0, goodDays: 0 };
+  }
   const curDay = Math.max(1, Math.floor(Number(state.day) || 1));
   const curTotalServed = Math.max(0, Math.floor(Number(state.totalServed) || 0));
   const baseDay = Math.max(1, Math.floor(Number(base.day) || 1));
@@ -14408,7 +14427,7 @@ async function addGuildWeekProgressServer(env, gid, delta, nowMs, ctx, opts = {}
   return { bonusPts, bonusExp, completedLabels };
 }
 
-async function recordGuildSaveProgressServer(env, uid, shopName, level, deltaDays, incomingState, prevCloudState, nowMs, ctx) {
+async function recordGuildSaveProgressServer(env, uid, shopName, level, deltaDays, incomingState, prevCloudState, nowMs, ctx, prevSavedAt = 0) {
   if (!uid) return null;
   const { gid, prof } = await resolveUserGuildIdServer(env, uid, undefined, ctx);
 
@@ -14450,13 +14469,15 @@ async function recordGuildSaveProgressServer(env, uid, shopName, level, deltaDay
 
     const prevDays = norm.dayGameDays;
     const addDays = deltaDays > 0 ? Math.max(0, Math.min(GUILD_DAY_CAP_SRV - prevDays, Math.floor(deltaDays))) : 0;
+    const prevSavedDayKey = prevSavedAt > 0 ? getGuildVnDayKey(prevSavedAt) : '';
 
     let baseInitChanged = false;
-    if (!norm.dayTaskBase && incomingState) {
-      const baseSource =
-        prevCloudState && Number(prevCloudState.day || 0) <= Number(incomingState.day || 0)
-          ? prevCloudState
-          : incomingState;
+    if (incomingState && (!norm.dayTaskBase || shouldResetGuildDayTaskBaseSrv(norm.dayTaskBase, incomingState))) {
+      const canUsePrevCloud =
+        Boolean(prevCloudState) &&
+        prevSavedDayKey === norm.dayKey &&
+        !shouldResetGuildDayTaskBaseSrv(extractGuildDailyMetricsFromStateSrv(prevCloudState), incomingState);
+      const baseSource = canUsePrevCloud ? prevCloudState : incomingState;
       norm.dayTaskBase = extractGuildDailyMetricsFromStateSrv(baseSource);
       baseInitChanged = true;
     }
@@ -14483,9 +14504,11 @@ async function recordGuildSaveProgressServer(env, uid, shopName, level, deltaDay
     let satisfiedDelta = 0;
     if (incomingState && prevCloudState) {
       const prevBase = extractGuildDailyMetricsFromStateSrv(prevCloudState);
-      const saveDeltas = computeGuildDailyMetricDeltasSrv(incomingState, prevBase);
-      servedDelta = Math.max(0, Math.min(400, Math.floor(saveDeltas.served || 0)));
-      satisfiedDelta = Math.max(0, Math.min(400, Math.floor(saveDeltas.satisfied || 0)));
+      if (!shouldResetGuildDayTaskBaseSrv(prevBase, incomingState)) {
+        const saveDeltas = computeGuildDailyMetricDeltasSrv(incomingState, prevBase);
+        servedDelta = Math.max(0, Math.min(400, Math.floor(saveDeltas.served || 0)));
+        satisfiedDelta = Math.max(0, Math.min(400, Math.floor(saveDeltas.satisfied || 0)));
+      }
     }
 
     if (addDays <= 0 && tasksCompletedNow <= 0 && servedDelta <= 0 && satisfiedDelta <= 0 && !baseInitChanged && !norm.needsPersist) {
@@ -14785,6 +14808,7 @@ async function handleGuildState(request, env, user, ctx) {
       existingBadge.color !== desiredBadge.color ||
       existingBadge.level !== desiredBadge.level ||
       existingBadge.equippedFrame !== desiredBadge.equippedFrame ||
+      existingBadge.equippedBadge !== desiredBadge.equippedBadge ||
       existingBadge.equippedFlag !== desiredBadge.equippedFlag ||
       (existingBadge.rankTitle?.id || '') !== (desiredBadge.rankTitle?.id || ''))
   ) {

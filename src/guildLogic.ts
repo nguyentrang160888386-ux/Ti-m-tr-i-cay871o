@@ -1279,13 +1279,33 @@ export function extractGuildDailyMetricsFromState(state: any): GuildDailyMetrics
 }
 
 /**
+ * Kiểm tra mốc baseline nhiệm vụ ngày có thuộc tiệm cũ (trước khi người chơi reset tiệm / tạo tiệm mới) hay không.
+ */
+export function shouldResetGuildDayTaskBase(
+  base: GuildDailyMetricsSnapshot | null | undefined,
+  state: any,
+): boolean {
+  if (!base || !state) return false;
+  const curDay = Math.max(1, Math.floor(Number(state.day) || 1));
+  const curTotalServed = Math.max(0, Math.floor(Number(state.totalServed) || 0));
+  const baseDay = Math.max(1, Math.floor(Number(base.day) || 1));
+  const baseServed = Math.max(0, Math.floor(Number(base.totalServed) || 0));
+  const baseTodayDay = Math.max(1, Math.floor(Number(base.todayDay) || baseDay));
+  const curTodayDay = Math.max(1, Math.floor(Number(state?.today?.day) || curDay));
+  if (curDay < baseDay) return true;
+  if (curTotalServed < baseServed) return true;
+  if (baseTodayDay > curTodayDay && curDay <= baseDay) return true;
+  return false;
+}
+
+/**
  * Tính phần tiến độ phát sinh trong ngày thực tế kể từ mốc `base` (hoàn toàn đơn điệu, không lệch khi history chạm 60 ngày).
  */
 export function computeGuildDailyMetricDeltas(
   state: any,
   base: GuildDailyMetricsSnapshot | null | undefined,
 ): GuildDailyMetricDeltas {
-  if (!state || !base) {
+  if (!state || !base || shouldResetGuildDayTaskBase(base, state)) {
     return { served: 0, satisfied: 0, revenue: 0, profit: 0, days: 0, goodDays: 0 };
   }
   const curDay = Math.max(1, Math.floor(Number(state.day) || 1));

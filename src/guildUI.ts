@@ -94,6 +94,7 @@ import {
   normalizeGuildName,
   normalizeGuildTag,
   resolveGuildSeenSeq,
+  shouldResetGuildDayTaskBase,
   sortGuildRankingEntries,
   validateGuildName,
   validateGuildTag,
@@ -856,6 +857,14 @@ function getShopItemDef(itemId?: string): GuildShopItemDef | null {
   return itemId ? findGuildShopItemDef(itemId) : null;
 }
 
+function getShopItemText(item: GuildShopItemDef, lang: GuildLang): { name: string; desc: string } {
+  const entry = SHOP_ITEM_I18N[item.id];
+  return {
+    name: entry ? pick3(lang, entry.name[0], entry.name[1], entry.name[2]) : item.name,
+    desc: entry ? pick3(lang, entry.desc[0], entry.desc[1], entry.desc[2]) : item.desc,
+  };
+}
+
 function getChestLabel(chestId: string | undefined, fallbackName: string | undefined, lang: GuildLang): string {
   if (chestId && CHEST_NAME_I18N[chestId]) {
     const arr = CHEST_NAME_I18N[chestId];
@@ -1048,6 +1057,29 @@ function renderGuildRankTitle(
       pxImg(U, isLead ? 'crown' : 'star', 1),
       U('b', { children: label }),
       isLead && pxImg(U, 'crown', 1),
+    ],
+  });
+}
+
+function renderShopBadge(
+  U: any,
+  badgeId: string | undefined,
+  guildColor: string | undefined,
+  lang: GuildLang,
+  opts?: { sm?: boolean }
+) {
+  if (!badgeId) return null;
+  const def = getShopItemDef(badgeId);
+  if (!def) return null;
+  const txt = getShopItemText(def, lang);
+  const isLegend = def.rarity === 'legend';
+  return U('span', {
+    class: `ttl gttl${opts?.sm ? ' sm' : ''} ${isLegend ? 'g-legend' : 'g-pillar'}`,
+    style: !isLegend ? ({ '--g': def.color || guildColor || '#7c3aed' } as any) : undefined,
+    children: [
+      pxImg(U, isLegend ? 'star' : 'crown', 1),
+      ` ${txt.name}`,
+      isLegend && pxImg(U, 'star', 1),
     ],
   });
 }
@@ -1735,13 +1767,7 @@ export function renderGuildModal(rt: GuildUIRuntime) {
     return arr ? t(arr[0], arr[1], arr[2]) : fallback;
   };
 
-  const getShopText = (item: GuildShopItemDef) => {
-    const entry = SHOP_ITEM_I18N[item.id];
-    return {
-      name: entry ? t(entry.name[0], entry.name[1], entry.name[2]) : item.name,
-      desc: entry ? t(entry.desc[0], entry.desc[1], entry.desc[2]) : item.desc,
-    };
-  };
+  const getShopText = (item: GuildShopItemDef) => getShopItemText(item, lang);
 
   const dismissIntroModal = () => {
     H.play('tap');
@@ -3969,10 +3995,12 @@ export function renderGuildModal(rt: GuildUIRuntime) {
       // Card 2: Hôm nay của bạn (5 ngày game + 6 nhiệm vụ ngẫu nhiên hằng ngày + giao lưu)
       (() => {
         const dayKey = getVnDayKey(tickNow);
-        const taskTier = typeof mine.dayTaskBase?.tier === 'number' ? mine.dayTaskBase.tier : getGuildShopTier(shopLevel);
+        const needResetBase = shouldResetGuildDayTaskBase(mine.dayTaskBase, rt.shopState);
+        const hasBase = Boolean(mine.dayTaskBase) && !needResetBase;
+        const taskTier = hasBase && typeof mine.dayTaskBase?.tier === 'number' ? mine.dayTaskBase.tier : getGuildShopTier(shopLevel);
         const dailyTasks = generateGuildDailyTasks(dayKey, mine.uid || uid, taskTier);
         const dayTaskBits = Math.max(0, Math.floor(Number(mine.dayTaskBits) || 0));
-        const liveDeltas = computeGuildDailyMetricDeltas(rt.shopState, mine.dayTaskBase);
+        const liveDeltas = hasBase ? computeGuildDailyMetricDeltas(rt.shopState, mine.dayTaskBase) : null;
         let dailyTasksDoneCount = 0;
         let dailyTasksPtsEarned = 0;
         const dailyTasksTotalPts = dailyTasks.reduce((acc, tk) => acc + tk.pts, 0);
@@ -4042,12 +4070,21 @@ export function renderGuildModal(rt: GuildUIRuntime) {
                 }),
               ],
             }),
+            !hasBase &&
+              U('p', {
+                class: 'gd-note',
+                children: t(
+                  'Hôm nay chưa lưu cloud lần nào: tiến độ nhiệm vụ ngày bắt đầu tính từ lần lưu cloud kế tiếp.',
+                  'No cloud save today yet: daily task progress starts counting from your next cloud save.',
+                  'Belum ada simpan cloud hari ini: progres misi harian dihitung mulai simpan berikutnya.'
+                ),
+              }),
             U('div', {
               class: 'gd-tasks',
               children: [
                 ...dailyTasks.map((tk) => {
                   const done = Boolean(dayTaskBits & tk.bit);
-                  const liveVal = Math.max(0, Number(liveDeltas[tk.key]) || 0);
+                  const liveVal = liveDeltas ? Math.max(0, Number((liveDeltas as any)[tk.key]) || 0) : 0;
                   const waitingSave = !done && liveVal >= tk.target;
                   const shownCur = done ? tk.target : Math.min(liveVal, tk.target);
                   const label = lang === 'en' ? tk.textEn : lang === 'id' ? tk.textId : tk.textVi;
@@ -4146,7 +4183,7 @@ export function renderGuildModal(rt: GuildUIRuntime) {
             children: GUILD_COOP_TASKS.map((task) => {
               const target = getCoopTaskTarget(task, size);
               const rewardPts = getCoopRewardPts(size);
-              const rewardExp = Math.floor(rewardPts / GUILD_PTS_PER_EXP);
+              const rewardExp = task.guildExp;
               const cur = Math.max(0, Number((week.progress as any)?.[task.id]) || 0);
               const done = Boolean((week.coopMask || 0) & task.bit) || cur >= target;
               const tmplArr = COOP_TASK_I18N[task.id];
@@ -4445,7 +4482,6 @@ export function renderGuildModal(rt: GuildUIRuntime) {
         const [rLabel, rIco, rCls] = getRoleMeta(m.role, lang);
         const liked = likedSet.has(m.uid);
         const badgeDef = getShopItemDef(m.equippedBadge);
-        const badgeName = badgeDef ? getShopText(badgeDef).name : '';
         const canManage = !isMe && m.role !== 'leader' && (isLeader || (role === 'vice' && m.role === 'member'));
         const openManage = manageUid === m.uid;
         const kickArmed = confirmKey === `k${m.uid}`;
@@ -4471,12 +4507,7 @@ export function renderGuildModal(rt: GuildUIRuntime) {
                     class: 'gd-row-title',
                     children: [
                       m.rankTitle && renderGuildRankTitle(U, m.rankTitle, lang, { sm: true }),
-                      badgeDef &&
-                        U('span', {
-                          class: `ttl gttl ${badgeDef.rarity === 'legend' ? 'g-legend' : 'g-pillar'}`,
-                          style: badgeDef.rarity !== 'legend' ? ({ '--g': badgeDef.color } as any) : undefined,
-                          children: [pxImg(U, badgeDef.rarity === 'legend' ? 'star' : 'crown', 1), badgeName],
-                        }),
+                      badgeDef && renderShopBadge(U, m.equippedBadge, guild.color, lang, { sm: true }),
                     ],
                   }),
               ],
@@ -7090,8 +7121,6 @@ export function renderGuildModal(rt: GuildUIRuntime) {
                 const msgColor = m.tagColor || guild.color;
                 const msgTag = m.tag || guild.tag;
                 const hasBubble = Boolean(m.bubble);
-                const badgeDef = m.badge ? getShopItemDef(m.badge) : null;
-                const badgeTxt = badgeDef ? getShopText(badgeDef).name : '';
                 return U('div', {
                   key: m.id,
                   class: `gd-msg${isMe ? ' me' : ''}`,
@@ -7107,12 +7136,7 @@ export function renderGuildModal(rt: GuildUIRuntime) {
                             m.who || t('Chủ tiệm', 'Owner', 'Pemilik'),
                             rLabel && U('span', { class: `gd-badge ${rCls}`, children: rLabel }),
                             m.rankTitle && renderGuildRankTitle(U, m.rankTitle, lang, { sm: true, tag: msgTag }),
-                            badgeDef &&
-                              U('span', {
-                                class: `ttl gttl sm ${badgeDef.rarity === 'legend' ? 'g-legend' : 'g-pillar'}`,
-                                style: badgeDef.rarity !== 'legend' ? ({ '--g': badgeDef.color || msgColor } as any) : undefined,
-                                children: [pxImg(U, badgeDef.rarity === 'legend' ? 'star' : 'crown', 1), ` ${badgeTxt}`],
-                              }),
+                            m.badge && renderShopBadge(U, m.badge, msgColor, lang, { sm: true }),
                             renderTag(U, msgTag, levelInfo.level, msgColor),
                             U('time', { children: fmtClockVn(m.at) }),
                           ],
@@ -9086,6 +9110,7 @@ export function getMyGuildPublicBadge() {
     icon: cachedSnap.guild.icon,
     lv,
     fr: cachedSnap.mine.equippedFrame || undefined,
+    bd: cachedSnap.mine.equippedBadge || undefined,
     fl: cachedSnap.mine.equippedFlag || undefined,
     rt: activeRt,
   };
@@ -9118,9 +9143,21 @@ if (typeof window !== 'undefined') {
         children: renderGuildRankTitle(U, title, normalizeGuildLang(lang || getFallbackGuildLang()), opts),
       });
     },
+    renderShopBadge: (
+      U: any,
+      badgeId: string | null | undefined,
+      guildColor?: string,
+      lang?: string,
+      opts?: { sm?: boolean }
+    ) => {
+      if (!badgeId) return null;
+      const el = renderShopBadge(U, badgeId, guildColor, normalizeGuildLang(lang || getFallbackGuildLang()), opts);
+      return el ? U('span', { class: 'ttc-gd-inline', children: el }) : null;
+    },
     LeaderboardTab: GuildLeaderboardEmbed,
     MIN_LEVEL: GUILD_MIN_LEVEL,
     iconSpriteUrl,
     flagSpriteUrl,
+    frameFlagUrl,
   };
 }

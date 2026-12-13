@@ -69,6 +69,7 @@ import {
   normalizeGuildTag,
   pruneRecentWeekKeysMap,
   resolveGuildSeenSeq,
+  shouldResetGuildDayTaskBase,
   shouldStartGuildTutorial,
   shouldThrottleTouch,
   sortGuildRankingEntries,
@@ -909,5 +910,63 @@ test('selectCronGuildPruneBatch rotates fairly across 55 guilds within batchSize
   // Small guild list returns all guilds directly
   assert.deepEqual(selectCronGuildPruneBatch(['g_b', 'g_a'], 5, 20), ['g_a', 'g_b']);
 });
+
+test('shouldResetGuildDayTaskBase detects shop reset / New Game and zeros out stale daily deltas', () => {
+  const highShopBase = extractGuildDailyMetricsFromState({
+    day: 42,
+    level: 9,
+    totalServed: 1850,
+    today: { day: 42, served: 12, satisfied: 10, revenue: 1_200_000 },
+    history: [
+      { day: 40, served: 45, satisfied: 38, revenue: 4_800_000, profit: 1_900_000 },
+      { day: 41, served: 50, satisfied: 42, revenue: 5_100_000, profit: 2_100_000 },
+    ],
+  });
+
+  // Normal progression forward -> keep baseline
+  const normalNext = {
+    day: 43,
+    level: 9,
+    totalServed: 1900,
+    today: { day: 43, served: 8, satisfied: 7, revenue: 900_000 },
+    history: [
+      { day: 41, served: 50, satisfied: 42, revenue: 5_100_000, profit: 2_100_000 },
+      { day: 42, served: 48, satisfied: 40, revenue: 4_600_000, profit: 1_800_000 },
+    ],
+  };
+  assert.equal(shouldResetGuildDayTaskBase(highShopBase, normalNext), false);
+  const normalDeltas = computeGuildDailyMetricDeltas(normalNext, highShopBase);
+  assert.equal(normalDeltas.days, 1);
+  assert.equal(normalDeltas.served, 50);
+
+  // Shop reset / New Game (day goes back to 1, totalServed resets to 15)
+  const afterReset = {
+    day: 1,
+    level: 1,
+    totalServed: 15,
+    today: { day: 1, served: 15, satisfied: 12, revenue: 450_000 },
+    history: [],
+  };
+  assert.equal(shouldResetGuildDayTaskBase(highShopBase, afterReset), true);
+  assert.deepEqual(computeGuildDailyMetricDeltas(afterReset, highShopBase), {
+    days: 0,
+    served: 0,
+    satisfied: 0,
+    revenue: 0,
+    profit: 0,
+    goodDays: 0,
+  });
+
+  // Same in-game day number after resetting, but totalServed dropped significantly
+  const sameDayLowerServed = {
+    day: 42,
+    level: 5,
+    totalServed: 900,
+    today: { day: 42, served: 5, satisfied: 5, revenue: 200_000 },
+    history: [],
+  };
+  assert.equal(shouldResetGuildDayTaskBase(highShopBase, sameDayLowerServed), true);
+});
+
 
 

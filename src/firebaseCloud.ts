@@ -411,6 +411,7 @@ export interface LeaderboardEntry {
     color: string;
     lv: number;
     fr?: string;
+    bd?: string;
     fl?: string;
     rt?: { id: string; name: string; rank: number; isLead: boolean; tag?: string; expiresAt?: number };
   };

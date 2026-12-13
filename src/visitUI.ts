@@ -1319,6 +1319,14 @@ export function renderVisitModal(rt: VisitUIRuntime) {
                                         sm: true,
                                         tag: item.gBadge.tag,
                                       }),
+                                    item.gBadge?.bd &&
+                                      (window as any).__TTC_GUILD?.renderShopBadge?.(
+                                        U,
+                                        item.gBadge.bd,
+                                        item.gBadge.color || '#1f6fc4',
+                                        undefined,
+                                        { sm: true },
+                                      ),
                                     item.gBadge?.tag &&
                                       (window as any).__TTC_GUILD?.renderTag?.(
                                         U,
@@ -1501,6 +1509,14 @@ export function renderVisitModal(rt: VisitUIRuntime) {
                             sm: true,
                             tag: profile.guild.tag,
                           }),
+                        profile?.guild?.equippedBadge &&
+                          (window as any).__TTC_GUILD?.renderShopBadge?.(
+                            U,
+                            profile.guild.equippedBadge,
+                            profile.guild.color || '#1f6fc4',
+                            undefined,
+                            { sm: true },
+                          ),
                         profile?.guild?.tag &&
                           (window as any).__TTC_GUILD?.renderTag?.(
                             U,
