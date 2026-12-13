@@ -586,6 +586,12 @@ export function renderGuildTutorialHost(rt: GuildTutRuntime) {
     syncStepAndMeasure();
     const raf1 = window.requestAnimationFrame(syncStepAndMeasure);
     const interval = window.setInterval(syncStepAndMeasure, 120);
+    const unsubOverlay =
+      typeof window !== 'undefined'
+        ? (window as any).__TTC_OVERLAY_SYNC?.subscribe?.(() => {
+            window.requestAnimationFrame(syncStepAndMeasure);
+          })
+        : null;
     window.addEventListener('resize', syncStepAndMeasure);
     window.addEventListener('scroll', syncStepAndMeasure, true);
 
@@ -593,6 +599,7 @@ export function renderGuildTutorialHost(rt: GuildTutRuntime) {
       alive = false;
       window.cancelAnimationFrame(raf1);
       window.clearInterval(interval);
+      if (typeof unsubOverlay === 'function') unsubOverlay();
       window.removeEventListener('resize', syncStepAndMeasure);
       window.removeEventListener('scroll', syncStepAndMeasure, true);
     };

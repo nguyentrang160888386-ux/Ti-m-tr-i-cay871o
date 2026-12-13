@@ -1282,9 +1282,6 @@ export function renderGuildModal(rt: GuildUIRuntime) {
   const [claimDismissed, setClaimDismissed]: [boolean, (v: boolean) => void] = I(false);
   const [showIntroModal, setShowIntroModal]: [boolean, (v: boolean) => void] = I(false);
   const [introPage, setIntroPage]: [number, (v: number) => void] = I(0);
-  const [guildTutActive, setGuildTutActive]: [boolean, (v: boolean) => void] = I(() =>
-    typeof window !== 'undefined' ? Boolean((window as any).__TTC_GUILD_TUT?.isActive?.()) : false
-  );
 
   // Board / Chat / News states
   const [editingBoard, setEditingBoard]: [boolean, (v: boolean) => void] = I(false);
@@ -1427,25 +1424,21 @@ export function renderGuildModal(rt: GuildUIRuntime) {
     fetchState({ fresh: false, silent: Boolean(cachedSnap) });
   }, [mState.open, uid]);
 
-  // Đồng bộ trạng thái hướng dẫn tân thủ Hội để không bật chồng modal Quỹ Hội lên spotlight Bước 3
+  // Thông báo hệ thống overlay để hướng dẫn tân thủ tạm ẩn spotlight khi bảng giới thiệu Quỹ Hội đang mở
   qf(() => {
     if (typeof window === 'undefined') return;
-    const syncTut = () => {
-      setGuildTutActive(Boolean((window as any).__TTC_GUILD_TUT?.isActive?.()));
-    };
-    syncTut();
-    const unsub = (window as any).__TTC_OVERLAY_SYNC?.subscribe?.(syncTut);
-    return () => {
-      if (typeof unsub === 'function') unsub();
-    };
-  }, [mState.open]);
+    try {
+      (window as any).__TTC_OVERLAY_SYNC?.notifyChange?.();
+    } catch {}
+  }, [showIntroModal]);
 
-  // Tự hiện 1 lần bảng giới thiệu Quỹ Hội 4 trang khi mở sảnh Tìm Hội hoặc vào Hội lần đầu (1:1 N1() bản gốc)
+  // Tự hiện 1 lần bảng giới thiệu Quỹ Hội 4 trang khi mở sảnh Tìm Hội hoặc vào Hội lần đầu
   qf(() => {
-    if (!mState.open || !uid || !data?.ok || subView !== 'main') return;
-    if (guildTutActive || (typeof window !== 'undefined' && (window as any).__TTC_GUILD_TUT?.isActive?.())) return;
-    const isAdminKnown = Boolean(data?.isAdmin || cloud?.isAdmin);
-    if (!canAccessGuildAtLevel(shopLevel, isAdminKnown)) return;
+    if (!mState.open) {
+      setShowIntroModal(false);
+      return;
+    }
+    if (!uid || !data?.ok || subView !== 'main') return;
     const serverSeen = Boolean(data.introSeen || data.mine?.introSeen);
     if (serverSeen) {
       try {
@@ -1459,14 +1452,10 @@ export function renderGuildModal(rt: GuildUIRuntime) {
       seenLocal = localStorage.getItem(INTRO_SEEN_PREFIX + uid) === '1';
     } catch {}
     if (seenLocal) return;
-    const timer = setTimeout(() => {
-      if (typeof window !== 'undefined' && (window as any).__TTC_GUILD_TUT?.isActive?.()) return;
-      introAutoShownRef.current = true;
-      setIntroPage(0);
-      setShowIntroModal(true);
-    }, 350);
-    return () => clearTimeout(timer);
-  }, [mState.open, subView, uid, shopLevel, guildTutActive, Boolean(data?.ok), Boolean(data?.introSeen), Boolean(data?.mine?.introSeen)]);
+    introAutoShownRef.current = true;
+    setIntroPage(0);
+    setShowIntroModal(true);
+  }, [mState.open, subView, uid, Boolean(data?.ok), Boolean(data?.introSeen), Boolean(data?.mine?.introSeen)]);
 
   // Tìm kiếm Hội trong sảnh (debounce 350ms, ăn RAM + Edge Cache directory phía server)
   qf(() => {
