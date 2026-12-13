@@ -8158,7 +8158,7 @@ export function renderGuildModal(rt: GuildUIRuntime) {
 }
 
 // ============================================================================
-// EMBEDDED BXH HỘI CHO BẢNG XẾP HẠNG CHUNG (100% CHUẨN PODIUM + LIST TIỆM NÉT CỎ)
+// EMBEDDED BXH HỘI CHO BẢNG XẾP HẠNG CHUNG
 // ============================================================================
 export function GuildLeaderboardEmbed(rt: {
   U: any;
@@ -8186,6 +8186,7 @@ export function GuildLeaderboardEmbed(rt: {
   const loadRanking = () => {
     setLoading(true);
     setErr('');
+    setOpenId('');
     guildRankingApi()
       .then((res) => {
         if (res.ok) {
@@ -8231,9 +8232,6 @@ export function GuildLeaderboardEmbed(rt: {
   const membersOf = (g: GuildDirectoryItem) =>
     Math.max(0, Math.floor(Number(g.members ?? (g as any).memberCount ?? 0) || 0));
 
-  const slotsOf = (g: GuildDirectoryItem) =>
-    Math.max(1, Math.floor(Number(g.slots || (g as any).maxMembers || getGuildMaxMembers(g.level)) || getGuildMaxMembers(g.level)));
-
   const fmtPts = (g: GuildDirectoryItem) =>
     t(`${h(ptsOf(g))} điểm tuần`, `${h(ptsOf(g))} wk pts`, `${h(ptsOf(g))} poin`);
 
@@ -8242,213 +8240,95 @@ export function GuildLeaderboardEmbed(rt: {
     setOpenId(openId === id ? '' : id);
   };
 
+  const renderCrownSvg = () =>
+    U('svg', {
+      width: 28,
+      height: 18,
+      viewBox: '0 0 17 11',
+      'aria-hidden': 'true',
+      children: U('path', {
+        d: 'M1 9h15v2H1zM2 4l3 3 3.5-5L12 7l3-3v5H2z',
+        fill: '#f7c948',
+        stroke: '#2b231d',
+        strokeWidth: '1',
+      }),
+    });
+
+  const renderMoreBlock = (g: GuildDirectoryItem, isMine: boolean) =>
+    U('div', {
+      class: 'ttc-lb-more',
+      children: [
+        U('small', {
+          children: [
+            t(
+              `Cấp ${g.level} · ${membersOf(g)} người · ${g.tag}`,
+              `Lv.${g.level} · ${membersOf(g)} members · ${g.tag}`,
+              `Lv.${g.level} · ${membersOf(g)} orang · ${g.tag}`
+            ),
+            g.desc ? ` · ${g.desc}` : '',
+          ],
+        }),
+        isMine &&
+          U('span', {
+            style: { fontSize: '10.5px', fontWeight: 800, color: '#1e6625' },
+            children: t('Hội của bạn', 'Your Guild', 'Grupmu'),
+          }),
+      ],
+    });
+
   const renderPodiumCol = (g: GuildDirectoryItem | undefined, rankNum: 1 | 2 | 3) => {
     const isTop1 = rankNum === 1;
-    const isTop2 = rankNum === 2;
-    const avaSize = isTop1 ? 54 : 46;
-    const medalBg = isTop1 ? '#f5c542' : isTop2 ? '#d7dfe8' : '#df9a67';
-    const plinthBg = isTop1
-      ? 'linear-gradient(180deg,#f5c542 0%,#c99318 100%)'
-      : isTop2
-        ? 'linear-gradient(180deg,#b8c2cc 0%,#8f9aa6 100%)'
-        : 'linear-gradient(180deg,#d48c52 0%,#9e5d28 100%)';
-    const plinthH = isTop1 ? 28 : isTop2 ? 23 : 19;
-    const isMine = Boolean(g && myGid && g.id === myGid);
-    const isExpanded = Boolean(g && openId === g.id);
-    const cardBg = isMine
-      ? '#eef9ee'
-      : isTop1
-        ? '#fff8de'
-        : isTop2
-          ? '#f8f9fc'
-          : '#fff5ec';
+    if (!g) {
+      return U('div', { class: `ttc-lb-pod p${rankNum} static`, 'aria-hidden': 'true' });
+    }
+    const isMine = Boolean(myGid && g.id === myGid);
+    const isExpanded = openId === g.id;
+    const subline = `${g.tag} · ${membersOf(g)} ${t('người', 'mbrs', 'org')}`;
 
     return U('div', {
-      onClick: g ? () => togglePick(g.id) : undefined,
-      role: g ? 'button' : undefined,
-      tabIndex: g ? 0 : undefined,
-      'aria-expanded': g ? (isExpanded ? 'true' : 'false') : undefined,
-      style: {
-        flex: 1,
-        minWidth: 0,
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        justifyContent: 'flex-end',
-        marginTop: isTop1 ? '0px' : isTop2 ? '14px' : '20px',
-        cursor: g ? 'pointer' : 'default',
+      class: `ttc-lb-pod p${rankNum}${isMine ? ' me' : ''}${isExpanded ? ' open' : ''}`,
+      'data-lb-pick': '',
+      role: 'button',
+      tabIndex: 0,
+      'aria-expanded': isExpanded ? 'true' : 'false',
+      onClick: () => togglePick(g.id),
+      onKeyDown: (ev: any) => {
+        if (ev.key === 'Enter' || ev.key === ' ') {
+          ev.preventDefault();
+          togglePick(g.id);
+        }
       },
       children: [
-        isTop1 &&
-          U('svg', {
-            width: 32,
-            height: 20,
-            viewBox: '0 0 17 11',
-            style: { marginBottom: '3px', filter: 'drop-shadow(0 2px 0 #2b231d)' },
-            children: U('path', {
-              d: 'M1 9h15v2H1zM2 4l3 3 3.5-5L12 7l3-3v5H2z',
-              fill: '#f7c948',
-              stroke: '#2b231d',
-              strokeWidth: '1',
-            }),
-          }),
-        g &&
-          U('div', {
-            style: {
-              position: 'relative',
-              width: '94%',
-              boxSizing: 'border-box',
-              padding: '8px 5px 5px',
-              borderRadius: '12px 12px 0 0',
-              background: cardBg,
-              border: isMine ? '2.5px solid #2e8b43' : '2.5px solid #2b231d',
-              borderBottom: 'none',
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-            },
+        U('div', { class: 'ttc-lb-crown', 'aria-hidden': 'true', children: isTop1 ? renderCrownSvg() : null }),
+        U('div', {
+          class: 'ttc-lb-pod-card',
+          children: U('div', {
+            class: 'ttc-lb-pod-inner',
             children: [
-              U('div', {
-                style: {
-                  position: 'relative',
-                  width: `${avaSize}px`,
-                  height: `${avaSize}px`,
-                  borderRadius: '12px',
-                  background: g.color || '#ffd34d',
-                  border: '3px solid #2b231d',
-                  boxShadow: '0 3px 0 #2b231d',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  marginBottom: '7px',
-                },
+              U('span', {
+                class: 'ttc-lb-avawrap',
                 children: [
-                  pxImg(U, mapGuildIconToKey(g.icon), isTop1 ? 2.5 : 2),
                   U('span', {
-                    style: {
-                      position: 'absolute',
-                      right: '-6px',
-                      bottom: '-6px',
-                      width: '22px',
-                      height: '22px',
-                      borderRadius: '999px',
-                      background: medalBg,
-                      border: '2.5px solid #2b231d',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      fontSize: '12px',
-                      fontWeight: 900,
-                      color: '#2b231d',
-                      zIndex: 5,
-                    },
-                    children: String(rankNum),
+                    class: 'ttc-lb-ava',
+                    style: { '--ava': g.color || '#ffd34d' },
+                    'aria-hidden': 'true',
+                    children: pxImg(U, mapGuildIconToKey(g.icon), 2),
                   }),
+                  U('span', { class: 'ttc-lb-medal', 'aria-hidden': 'true', children: String(rankNum) }),
                 ],
               }),
-              U('div', {
-                title: g.name,
-                style: {
-                  fontWeight: 900,
-                  fontSize: isTop1 ? '13px' : '11.5px',
-                  color: '#2b231d',
-                  maxWidth: '100%',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                  whiteSpace: 'nowrap',
-                  textAlign: 'center',
-                  padding: '0 2px',
-                  lineHeight: 1.15,
-                  marginBottom: '2px',
-                },
-                children: g.name,
-              }),
-              U('div', {
-                style: {
-                  fontSize: '10px',
-                  fontWeight: 800,
-                  color: '#6f4e2e',
-                  maxWidth: '100%',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                  whiteSpace: 'nowrap',
-                  textAlign: 'center',
-                  marginBottom: '4px',
-                },
-                children: `${g.tag} · ${membersOf(g)} ${t('người', 'mbrs', 'org')}`,
-              }),
-              isMine &&
-                U('span', {
-                  style: {
-                    fontSize: '9px',
-                    fontWeight: 900,
-                    color: '#ffffff',
-                    background: '#2e8b43',
-                    borderRadius: '999px',
-                    padding: '1px 6px',
-                    marginBottom: '4px',
-                    lineHeight: 1.2,
-                  },
-                  children: t('HỘI BẠN', 'YOURS', 'GRUPMU'),
-                }),
-              U('div', {
-                style: {
-                  background: isTop1 ? '#fae078' : '#ffffff',
-                  border: '2px solid #2b231d',
-                  borderRadius: '999px',
-                  boxShadow: '0 2px 0 #2b231d',
-                  padding: '2px 7px',
-                  fontWeight: 900,
-                  fontSize: '10.5px',
-                  color: isTop1 ? '#2b231d' : '#9c5318',
-                  maxWidth: '100%',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                  whiteSpace: 'nowrap',
-                  marginBottom: '3px',
-                },
-                children: fmtPts(g),
-              }),
-              isExpanded &&
-                U('div', {
-                  style: {
-                    marginTop: '3px',
-                    paddingTop: '4px',
-                    borderTop: '1px dashed #d4bc8c',
-                    fontSize: '10px',
-                    fontWeight: 700,
-                    color: '#5a4632',
-                    textAlign: 'center',
-                    lineHeight: 1.3,
-                  },
-                  children: t(
-                    `Cấp ${g.level} · ${membersOf(g)}/${slotsOf(g)} người · [${g.tag}]`,
-                    `Lv.${g.level} · ${membersOf(g)}/${slotsOf(g)} · [${g.tag}]`,
-                    `Lv.${g.level} · ${membersOf(g)}/${slotsOf(g)} · [${g.tag}]`
-                  ),
-                }),
+              U('b', { class: 'ttc-lb-shop', title: g.name, children: g.name }),
+              isMine && U('em', { class: 'ttc-lb-you', children: t('HỘI BẠN', 'YOURS', 'GRUPMU') }),
+              U('span', { class: 'ttc-lb-owner', children: subline }),
+              U('strong', { class: 'ttc-lb-metric', children: fmtPts(g) }),
             ],
           }),
-        g &&
-          U('div', {
-            style: {
-              width: '100%',
-              height: `${plinthH}px`,
-              background: plinthBg,
-              border: '2.5px solid #2b231d',
-              borderBottom: 'none',
-              borderRadius: '6px 6px 0 0',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              fontWeight: 900,
-              fontSize: '11px',
-              color: '#ffffff',
-              textShadow: '0 1.5px 0 rgba(0,0,0,0.45)',
-              letterSpacing: '0.4px',
-            },
-            children: `TOP ${rankNum}`,
-          }),
+        }),
+        renderMoreBlock(g, isMine),
+        U('div', {
+          class: 'ttc-lb-plinth',
+          children: U('span', { children: `TOP ${rankNum}` }),
+        }),
       ],
     });
   };
@@ -8657,436 +8537,202 @@ export function GuildLeaderboardEmbed(rt: {
   };
 
   return U('div', {
-    style: { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' },
+    class: 'ttc-lb-panel',
     children: [
-      err
-        ? U('div', {
-            style: { flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '10px', padding: '24px 16px', textAlign: 'center' },
-            children: [
-              U('div', { style: { fontWeight: 800, fontSize: '13.5px', color: '#7c2d12' }, children: err }),
-              U('button', {
-                type: 'button',
-                onClick: () => {
-                  H?.play('tap');
-                  loadRanking();
-                },
-                style: {
-                  height: '34px',
-                  padding: '0 16px',
-                  borderRadius: '10px',
-                  background: '#2e8ce6',
-                  border: '2px solid #2b231d',
-                  boxShadow: '0 2.5px 0 #185694',
-                  color: '#ffffff',
-                  fontWeight: 900,
-                  fontSize: '13px',
-                  cursor: 'pointer',
-                },
-                children: t('Thử lại', 'Retry', 'Coba lagi'),
-              }),
-            ],
-          })
-        : loading && rows.length === 0
+      U('div', {
+        class: 'ttc-lb-body',
+        children: err
           ? U('div', {
-              style: { flex: 1, textAlign: 'center', padding: '36px 12px', fontWeight: 800, color: '#4a3b2c' },
-              children: t('Đang tải bảng xếp hạng hội…', 'Loading guild leaderboard…', 'Memuat peringkat grup…'),
-            })
-          : rows.length === 0
-            ? U('div', {
-                style: { flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '8px', padding: '36px 16px', textAlign: 'center', fontWeight: 800, color: '#4a3b2c' },
-                children: [
-                  pxImg(U, 'trophy', 3),
-                  U('div', { children: t('Chưa có hội nào trên bảng xếp hạng tuần này.', 'No guilds on this week’s leaderboard yet.', 'Belum ada grup di peringkat minggu ini.') }),
-                ],
-              })
-            : [
-                curPage === 1 &&
-                  U('div', {
-                    style: {
-                      position: 'relative',
-                      display: 'flex',
-                      alignItems: 'flex-end',
-                      justifyContent: 'space-between',
-                      gap: '6px',
-                      padding: '8px 10px 0',
-                      borderBottom: '2.5px solid #2b231d',
-                      background: 'radial-gradient(circle at 50% 35%, rgba(255,230,128,0.45) 0%, rgba(255,230,128,0) 68%)',
-                      flexShrink: 0,
-                    },
-                    children: [
-                      renderPodiumCol(rows[1], 2),
-                      renderPodiumCol(rows[0], 1),
-                      renderPodiumCol(rows[2], 3),
-                    ],
-                  }),
-                U('div', {
-                  style: {
-                    flex: 1,
-                    minHeight: 0,
-                    overflowY: 'auto',
-                    WebkitOverflowScrolling: 'touch',
-                    touchAction: 'pan-y',
-                    padding: '10px',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: '8px',
+              class: 'ttc-lb-empty bad',
+              children: [
+                U('div', { children: err }),
+                U('button', {
+                  type: 'button',
+                  class: 'ttc-lb-btn blue tiny',
+                  onClick: () => {
+                    H?.play('tap');
+                    loadRanking();
                   },
-                  children:
-                    listItems.length === 0
-                      ? U('div', {
-                          style: { textAlign: 'center', padding: '18px 8px', fontSize: '13px', opacity: 0.65, fontWeight: 700, color: '#4a3b2c' },
-                          children: t('Chưa có thêm hội nào ở trang này.', 'No more guilds on this page.', 'Belum ada grup lagi di halaman ini.'),
-                        })
-                      : listItems.map((g, idx) => {
+                  children: t('Thử lại', 'Retry', 'Coba lagi'),
+                }),
+              ],
+            })
+          : loading && rows.length === 0
+            ? U('div', {
+                class: 'ttc-lb-skel',
+                'aria-label': t('Đang tải bảng xếp hạng hội…', 'Loading guild leaderboard…', 'Memuat peringkat grup…'),
+                children: [U('i'), U('i'), U('i'), U('i')],
+              })
+            : rows.length === 0
+              ? U('div', {
+                  class: 'ttc-lb-empty',
+                  children: [
+                    pxImg(U, 'trophy', 3),
+                    U('div', {
+                      children: t(
+                        'Chưa có hội nào trên bảng xếp hạng tuần này.',
+                        'No guilds on this week’s leaderboard yet.',
+                        'Belum ada grup di peringkat minggu ini.'
+                      ),
+                    }),
+                  ],
+                })
+              : [
+                  curPage === 1 &&
+                    U('div', {
+                      class: 'ttc-lb-podium',
+                      children: [
+                        renderPodiumCol(rows[1], 2),
+                        renderPodiumCol(rows[0], 1),
+                        renderPodiumCol(rows[2], 3),
+                      ],
+                    }),
+                  listItems.length > 0
+                    ? U('div', {
+                        class: 'ttc-lb-list',
+                        children: listItems.map((g, idx) => {
                           const rank = curPage === 1 ? idx + 4 : (curPage - 1) * pageSize + idx + 1;
                           const isMine = Boolean(myGid && g.id === myGid);
                           const isTop10 = rank <= 10;
                           const isExpanded = openId === g.id;
                           return U('div', {
                             key: g.id,
+                            class: `ttc-lb-row${isMine ? ' me' : ''}${isTop10 ? ' t10' : ''}${isExpanded ? ' open' : ''}`,
+                            'data-lb-pick': '',
                             role: 'button',
                             tabIndex: 0,
                             'aria-expanded': isExpanded ? 'true' : 'false',
                             onClick: () => togglePick(g.id),
-                            style: {
-                              cursor: 'pointer',
-                              display: 'flex',
-                              flexDirection: 'column',
-                              gap: '6px',
-                              background: isMine ? '#eef9ee' : '#ffffff',
-                              border: isMine ? '2.5px solid #2e8b43' : '2.5px solid #2b231d',
-                              borderRadius: '12px',
-                              boxShadow: isMine ? '0 3px 0 #1f6b30' : '0 3px 0 #2b231d',
-                              padding: '8px 10px',
+                            onKeyDown: (ev: any) => {
+                              if (ev.key === 'Enter' || ev.key === ' ') {
+                                ev.preventDefault();
+                                togglePick(g.id);
+                              }
                             },
                             children: [
+                              U('b', { class: 'ttc-lb-pos', children: `#${rank}` }),
+                              U('span', {
+                                class: 'ttc-lb-ava',
+                                style: { '--ava': g.color || '#ffd34d' },
+                                'aria-hidden': 'true',
+                                children: pxImg(U, mapGuildIconToKey(g.icon), 2),
+                              }),
                               U('div', {
-                                style: { display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 },
+                                class: 'ttc-lb-main',
                                 children: [
-                                  U('span', {
-                                    style: {
-                                      minWidth: '34px',
-                                      height: '28px',
-                                      borderRadius: '8px',
-                                      background: isTop10 ? '#fae078' : '#f2e7d0',
-                                      border: '2px solid #2b231d',
-                                      display: 'inline-flex',
-                                      alignItems: 'center',
-                                      justifyContent: 'center',
-                                      fontWeight: 900,
-                                      fontSize: '12.5px',
-                                      color: '#2b231d',
-                                      flexShrink: 0,
-                                    },
-                                    children: `#${rank}`,
-                                  }),
-                                  U('span', {
-                                    style: {
-                                      width: '34px',
-                                      height: '34px',
-                                      borderRadius: '9px',
-                                      background: g.color || '#ffd34d',
-                                      border: '2px solid #2b231d',
-                                      boxShadow: '0 2px 0 #2b231d',
-                                      display: 'inline-flex',
-                                      alignItems: 'center',
-                                      justifyContent: 'center',
-                                      flexShrink: 0,
-                                    },
-                                    children: pxImg(U, mapGuildIconToKey(g.icon), 1.75),
-                                  }),
                                   U('div', {
-                                    style: { flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: '1px' },
+                                    class: 'ttc-lb-main-top',
                                     children: [
-                                      U('div', {
-                                        style: { display: 'flex', alignItems: 'center', gap: '5px', minWidth: 0 },
-                                        children: [
-                                          U('strong', {
-                                            style: {
-                                              fontSize: '13.5px',
-                                              fontWeight: 900,
-                                              color: '#2b231d',
-                                              overflow: 'hidden',
-                                              textOverflow: 'ellipsis',
-                                              whiteSpace: 'nowrap',
-                                            },
-                                            children: g.name,
-                                          }),
-                                          isMine &&
-                                            U('span', {
-                                              style: {
-                                                fontSize: '9.5px',
-                                                fontWeight: 900,
-                                                color: '#ffffff',
-                                                background: '#2e8b43',
-                                                borderRadius: '999px',
-                                                padding: '1px 6px',
-                                                flexShrink: 0,
-                                              },
-                                              children: t('HỘI BẠN', 'YOURS', 'GRUPMU'),
-                                            }),
-                                        ],
-                                      }),
-                                      U('span', {
-                                        style: {
-                                          fontSize: '11px',
-                                          fontWeight: 700,
-                                          color: '#7a6348',
-                                          overflow: 'hidden',
-                                          textOverflow: 'ellipsis',
-                                          whiteSpace: 'nowrap',
-                                        },
-                                        children: `${g.tag} · ${membersOf(g)} ${t('người', 'members', 'orang')}`,
-                                      }),
+                                      U('strong', { class: 'ttc-lb-shop', children: g.name }),
+                                      isMine && U('em', { class: 'ttc-lb-you', children: t('HỘI BẠN', 'YOURS', 'GRUPMU') }),
                                     ],
                                   }),
                                   U('span', {
-                                    style: {
-                                      background: '#fff7e0',
-                                      border: '2px solid #2b231d',
-                                      borderRadius: '999px',
-                                      padding: '3px 9px',
-                                      fontWeight: 900,
-                                      fontSize: '11.5px',
-                                      color: '#9c5318',
-                                      whiteSpace: 'nowrap',
-                                      flexShrink: 0,
-                                    },
-                                    children: fmtPts(g),
+                                    class: 'ttc-lb-owner',
+                                    children: `${g.tag} · ${membersOf(g)} ${t('người', 'members', 'orang')}`,
                                   }),
                                 ],
                               }),
-                              isExpanded &&
-                                U('div', {
-                                  style: {
-                                    paddingTop: '6px',
-                                    borderTop: '1.5px dashed #e2cfa9',
-                                    fontSize: '11.5px',
-                                    fontWeight: 700,
-                                    color: '#5a4632',
-                                    display: 'flex',
-                                    flexDirection: 'column',
-                                    gap: '2px',
-                                  },
-                                  children: [
-                                    U('span', {
-                                      children: t(
-                                        `Cấp ${g.level} · ${membersOf(g)}/${slotsOf(g)} người · Tag [${g.tag}]`,
-                                        `Guild Lv.${g.level} · ${membersOf(g)}/${slotsOf(g)} members · [${g.tag}]`,
-                                        `Grup Lv.${g.level} · ${membersOf(g)}/${slotsOf(g)} orang · [${g.tag}]`
-                                      ),
-                                    }),
-                                    g.desc &&
-                                      U('span', {
-                                        style: { fontWeight: 600, color: '#7a6348' },
-                                        children: g.desc,
-                                      }),
-                                  ],
-                                }),
+                              U('b', { class: 'ttc-lb-score', children: fmtPts(g) }),
+                              renderMoreBlock(g, isMine),
                             ],
                           });
                         }),
-                }),
-              ],
-      // Footer khóa đáy (giống 100% Top Ngày Chơi / Nội thất + Tiệm Nét Cỏ)
+                      })
+                    : curPage > 1 &&
+                      U('div', {
+                        class: 'ttc-lb-empty',
+                        children: t('Chưa có thêm hội nào ở trang này.', 'No more guilds on this page.', 'Belum ada grup lagi di halaman ini.'),
+                      }),
+                ],
+      }),
       U('div', {
-        style: {
-          background: '#efe2c8',
-          borderTop: '2.5px solid #2b231d',
-          padding: '10px 12px 12px',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: '8px',
-          flexShrink: 0,
-        },
+        class: 'ttc-lb-foot',
         children: [
           myRow
             ? U('div', {
-                style: {
-                  background: '#ffffff',
-                  border: '2.5px solid #2b231d',
-                  borderRadius: '12px',
-                  padding: '8px 10px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: '8px',
-                },
+                class: 'ttc-lb-mine',
                 children: [
                   U('div', {
-                    style: { display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 },
+                    class: 'ttc-lb-mine-left',
                     children: [
-                      U('span', {
-                        style: {
-                          minWidth: '38px',
-                          height: '32px',
-                          borderRadius: '9px',
-                          background: '#fae078',
-                          border: '2px solid #2b231d',
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          fontWeight: 900,
-                          fontSize: '13.5px',
-                          color: '#2b231d',
-                          flexShrink: 0,
-                        },
-                        children: `#${myRank}`,
-                      }),
+                      U('span', { class: 'ttc-lb-mine-rank', children: `#${myRank}` }),
                       U('div', {
-                        style: { minWidth: 0 },
+                        class: 'ttc-lb-mine-info',
                         children: [
-                          U('div', {
-                            style: { fontWeight: 900, fontSize: '13px', color: '#2b231d', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' },
-                            children: t(`Hội bạn đang hạng #${myRank}`, `Your Guild is #${myRank}`, `Grupmu peringkat #${myRank}`),
+                          U('b', {
+                            children: t(
+                              `Hội bạn đang hạng #${myRank}`,
+                              `Your Guild is #${myRank}`,
+                              `Grupmu peringkat #${myRank}`
+                            ),
                           }),
-                          U('div', {
-                            style: { fontWeight: 700, fontSize: '11.5px', color: '#7a6348' },
-                            children: `${myRow.name} · ${fmtPts(myRow)}`,
-                          }),
+                          U('small', { children: `${myRow.name} · ${fmtPts(myRow)}` }),
                         ],
                       }),
                     ],
                   }),
                   myPage && myPage !== curPage
-                    ? U('button', {
-                        type: 'button',
-                        onClick: () => {
-                          H?.play('tap');
-                          setPage(myPage);
-                        },
-                        style: {
-                          height: '32px',
-                          padding: '0 10px',
-                          borderRadius: '9px',
-                          background: '#2e8ce6',
-                          border: '2px solid #2b231d',
-                          boxShadow: '0 2px 0 #185694',
-                          color: '#ffffff',
-                          fontWeight: 900,
-                          fontSize: '11.5px',
-                          whiteSpace: 'nowrap',
-                          cursor: 'pointer',
-                          flexShrink: 0,
-                        },
-                        children: t('Tới hạng hội', 'Go to rank', 'Ke peringkat'),
+                    ? U('div', {
+                        class: 'ttc-lb-mine-actions',
+                        children: U('button', {
+                          type: 'button',
+                          class: 'ttc-lb-btn blue tiny',
+                          onClick: () => {
+                            H?.play('tap');
+                            setOpenId('');
+                            setPage(myPage);
+                          },
+                          children: t('Tới hạng hội', 'Go to rank', 'Ke peringkat'),
+                        }),
                       })
-                    : rt.onOpenGuild &&
-                      U('button', {
-                        type: 'button',
-                        onClick: () => {
-                          H?.play('tap');
-                          rt.onOpenGuild?.();
-                        },
-                        style: {
-                          height: '32px',
-                          padding: '0 10px',
-                          borderRadius: '9px',
-                          background: '#f08c2b',
-                          border: '2px solid #2b231d',
-                          boxShadow: '0 2px 0 #9e530d',
-                          color: '#ffffff',
-                          fontWeight: 900,
-                          fontSize: '11.5px',
-                          whiteSpace: 'nowrap',
-                          cursor: 'pointer',
-                          flexShrink: 0,
-                        },
-                        children: t('Mở Hội', 'Open Guild', 'Buka Grup'),
-                      }),
+                    : null,
                 ],
               })
             : U('div', {
-                style: {
-                  background: '#ffffff',
-                  border: '2.5px solid #2b231d',
-                  borderRadius: '12px',
-                  padding: '8px 10px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: '8px',
-                },
-                children: [
-                  U('div', {
-                    style: { fontSize: '12px', fontWeight: 700, color: '#4a3b2c', lineHeight: 1.35 },
-                    children: t(
-                      'Bạn chưa có hội trên bảng này. Tham gia hoặc lập hội để đua Top tuần!',
-                      'Your Guild is not on this board yet. Join or create a Guild to race!',
-                      'Grupmu belum ada di bảng ini. Gabung atau buat Grup!'
-                    ),
+                class: 'ttc-lb-mine none',
+                children: U('div', {
+                  class: 'ttc-lb-mine-info',
+                  children: U('small', {
+                    children: myGid
+                      ? t(
+                          'Hội của bạn chưa lên bảng tuần này. Hãy lưu cloud sau khi tích điểm hội để ghi danh!',
+                          'Your Guild is not on this week’s board yet. Sync cloud after earning guild points to rank!',
+                          'Grupmu belum masuk papan minggu ini. Simpan cloud setelah mendapat poin!'
+                        )
+                      : t(
+                          'Bạn chưa vào hội nào. Hãy mở mục Hội từ màn hình chính để tạo hoặc gia nhập hội cùng đua Top tuần!',
+                          'You are not in a Guild yet. Open Guild from the main screen to create or join one and race!',
+                          'Kamu belum bergabung dengan Grup. Buka menu Grup di layar utama untuk membuat atau bergabung!'
+                        ),
                   }),
-                  rt.onOpenGuild &&
-                    U('button', {
-                      type: 'button',
-                      onClick: () => {
-                        H?.play('tap');
-                        rt.onOpenGuild?.();
-                      },
-                      style: {
-                        height: '32px',
-                        padding: '0 10px',
-                        borderRadius: '9px',
-                        background: '#f08c2b',
-                        border: '2px solid #2b231d',
-                        boxShadow: '0 2px 0 #9e530d',
-                        color: '#ffffff',
-                        fontWeight: 900,
-                        fontSize: '11.5px',
-                        whiteSpace: 'nowrap',
-                        cursor: 'pointer',
-                        flexShrink: 0,
-                      },
-                      children: t('Mở Hội', 'Open Guild', 'Buka Grup'),
-                    }),
-                ],
+                }),
               }),
           U('div', {
-            style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px' },
+            class: 'ttc-lb-pager',
             children: [
               U('button', {
                 type: 'button',
+                class: 'ttc-lb-btn orange tiny',
                 disabled: curPage <= 1,
                 onClick: () => {
                   H?.play('tap');
+                  setOpenId('');
                   setPage(Math.max(1, curPage - 1));
-                },
-                style: {
-                  minWidth: '86px',
-                  height: '36px',
-                  borderRadius: '10px',
-                  background: curPage > 1 ? '#f2e4c9' : '#e3d8c4',
-                  border: '2.5px solid #8c7b65',
-                  boxShadow: '0 3px 0 #8c7b65',
-                  fontWeight: 900,
-                  fontSize: '13.5px',
-                  color: curPage > 1 ? '#3a2e21' : '#998b78',
-                  cursor: curPage > 1 ? 'pointer' : 'default',
                 },
                 children: t('‹ Trước', '‹ Prev', '‹ Sblm'),
               }),
-              U('div', {
-                style: { fontWeight: 800, fontSize: '14px', color: '#3a2e21' },
+              U('span', {
                 children: [t('Trang ', 'Page ', 'Hal. '), U('b', { children: `${curPage}/${totalPages}` })],
               }),
               U('button', {
                 type: 'button',
+                class: 'ttc-lb-btn orange tiny',
                 disabled: curPage >= totalPages,
                 onClick: () => {
                   H?.play('tap');
+                  setOpenId('');
                   setPage(Math.min(totalPages, curPage + 1));
-                },
-                style: {
-                  minWidth: '86px',
-                  height: '36px',
-                  borderRadius: '10px',
-                  background: curPage < totalPages ? '#f08c2b' : '#e3d8c4',
-                  border: curPage < totalPages ? '2.5px solid #2b231d' : '2.5px solid #8c7b65',
-                  boxShadow: curPage < totalPages ? '0 3px 0 #9e530d' : '0 3px 0 #8c7b65',
-                  fontWeight: 900,
-                  fontSize: '13.5px',
-                  color: curPage < totalPages ? '#ffffff' : '#998b78',
-                  cursor: curPage < totalPages ? 'pointer' : 'default',
                 },
                 children: t('Sau ›', 'Next ›', 'Lanjut ›'),
               }),
