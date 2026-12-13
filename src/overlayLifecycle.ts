@@ -20,6 +20,7 @@ export interface OverlayTransitionResult {
 export type OverlayKind =
   | 'guild'
   | 'guild_tutorial'
+  | 'gameplay_tutorial'
   | 'visit'
   | 'wardrobe'
   | 'bag'
@@ -40,6 +41,7 @@ export interface ShopPauseSignals {
   visitOpen?: boolean;
   guildOpen?: boolean;
   guildTutorialActive?: boolean;
+  gameplayTutorialActive?: boolean;
   wardrobeOpen?: boolean;
   bagOpen?: boolean;
   leaderboardOpen?: boolean;
@@ -90,6 +92,7 @@ export function computeOverlayScopeTransition(
 const ALL_MANAGED_OVERLAYS: readonly OverlayKind[] = [
   'guild',
   'guild_tutorial',
+  'gameplay_tutorial',
   'visit',
   'wardrobe',
   'bag',
@@ -103,7 +106,7 @@ const ALL_MANAGED_OVERLAYS: readonly OverlayKind[] = [
 ];
 
 export function getConflictingOverlaysForOpen(target: OverlayKind): OverlayKind[] {
-  if (target === 'xmas' || target === 'guild_tutorial') {
+  if (target === 'xmas' || target === 'guild_tutorial' || target === 'gameplay_tutorial') {
     return [];
   }
   return ALL_MANAGED_OVERLAYS.filter((kind) => {
@@ -124,6 +127,7 @@ export function shouldPauseShopForOverlays(signals: ShopPauseSignals | null | un
       signals.visitOpen ||
       signals.guildOpen ||
       signals.guildTutorialActive ||
+      signals.gameplayTutorialActive ||
       signals.wardrobeOpen ||
       signals.bagOpen ||
       signals.leaderboardOpen ||
@@ -178,6 +182,9 @@ function closeSingleOverlayKind(kind: OverlayKind): void {
         break;
       case 'guild_tutorial':
         w.__TTC_GUILD_TUT?.dismiss?.();
+        break;
+      case 'gameplay_tutorial':
+        w.__TTC_GAMEPLAY_TUT?.dismiss?.();
         break;
       case 'visit':
         w.__TTC_VISIT?.close?.();
@@ -238,6 +245,7 @@ function closeAllOverlays(_reason: OverlayTransitionReason | 'manual' = 'manual'
   try {
     try { w.__TTC_GUILD?.close?.(); } catch {}
     try { w.__TTC_GUILD_TUT?.dismiss?.(); } catch {}
+    try { w.__TTC_GAMEPLAY_TUT?.dismiss?.(); } catch {}
     try { w.__TTC_VISIT?.close?.(); } catch {}
     try { w.__TTC_WARDROBE?.close?.(); } catch {}
     try { gameHandlers.closeUtilities?.(); } catch {}
@@ -267,6 +275,7 @@ function readRuntimePauseSignals(extra?: Partial<ShopPauseSignals>): ShopPauseSi
     visitOpen: Boolean(w?.__TTC_VISIT?.isOpen?.()),
     guildOpen: Boolean(w?.__TTC_GUILD?.isOpen?.()),
     guildTutorialActive: Boolean(w?.__TTC_GUILD_TUT?.isActive?.()),
+    gameplayTutorialActive: Boolean(w?.__TTC_GAMEPLAY_TUT?.isActive?.()),
     wardrobeOpen: Boolean(w?.__TTC_WARDROBE?.isModalOpen?.()),
     bagOpen: Boolean(util.bagOpen),
     leaderboardOpen: Boolean(util.leaderboardOpen),

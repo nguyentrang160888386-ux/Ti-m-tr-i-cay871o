@@ -31,6 +31,8 @@ export interface GuildTutRuntime {
   tr3?: (vi: string, en: string, id: string) => string;
   shopLevel: number;
   shopDay?: number;
+  shopOpened?: boolean;
+  saveScopeKey?: string;
   phase: string;
   inGame?: boolean;
   renderText?: (html: string) => any;
@@ -135,6 +137,7 @@ function isGuildMemberNow(): boolean {
 
 function hasBlockingUiForStep1(): boolean {
   if (typeof document === 'undefined') return true;
+  if ((window as any).__TTC_GAMEPLAY_TUT?.isActive?.()) return true;
   if (isGuildModalOpenNow()) return true;
   if ((window as any).__TTC_VISIT?.isOpen?.()) return true;
   if ((window as any).NetcoTemple?.isOpen?.()) return true;
@@ -385,9 +388,18 @@ export function renderGuildTutorialHost(rt: GuildTutRuntime) {
         readyTicks = 0;
         return;
       }
+      const gameplayYield = Boolean(
+        (window as any).__TTC_GAMEPLAY_TUT?.shouldGuildTutorialYield?.({
+          saveKey: String(rt.saveScopeKey || ''),
+          phase: String(rt.phase || ''),
+          day: shopDay,
+          level: Number(rt.shopLevel) || 1,
+          shopOpened: Boolean(rt.shopOpened),
+        }),
+      );
       const moreBtn = document.getElementById('hl-more');
       const moreRect = measureTarget(moreBtn, 6);
-      if (!moreRect || hasBlockingUiForStep1()) {
+      if (gameplayYield || !moreRect || hasBlockingUiForStep1()) {
         readyTicks = 0;
         return;
       }

@@ -97,9 +97,10 @@ describe('getConflictingOverlaysForOpen', () => {
     assert.equal(conflicts.includes('visit'), false);
   });
 
-  it('does not auto-close background overlays for passive xmas prompt or guild tutorial', () => {
+  it('does not auto-close background overlays for passive xmas prompt, guild tutorial, or gameplay tutorial', () => {
     assert.deepEqual(getConflictingOverlaysForOpen('xmas'), []);
     assert.deepEqual(getConflictingOverlaysForOpen('guild_tutorial'), []);
+    assert.deepEqual(getConflictingOverlaysForOpen('gameplay_tutorial'), []);
   });
 });
 
@@ -109,7 +110,7 @@ describe('shouldPauseShopForOverlays', () => {
     assert.equal(shouldPauseShopForOverlays(null), false);
   });
 
-  it('returns true when guild, guild tutorial, wardrobe, bag, leaderboard, mail, lotto, event, lot, house, temple, xmas, or lixi is open', () => {
+  it('returns true when guild, guild tutorial, gameplay tutorial, wardrobe, bag, leaderboard, mail, lotto, event, lot, house, temple, xmas, or lixi is open', () => {
     const keys: Array<keyof NonNullable<Parameters<typeof shouldPauseShopForOverlays>[0]>> = [
       'shopPanelOpen',
       'xuongModalOpen',
@@ -118,6 +119,7 @@ describe('shouldPauseShopForOverlays', () => {
       'visitOpen',
       'guildOpen',
       'guildTutorialActive',
+      'gameplayTutorialActive',
       'wardrobeOpen',
       'bagOpen',
       'leaderboardOpen',
@@ -135,10 +137,11 @@ describe('shouldPauseShopForOverlays', () => {
     }
   });
 
-  it('allows utilities dock check to ignore guildTutorialActive while still pausing for any other overlay', () => {
+  it('allows utilities dock check to ignore tutorial flags while still pausing for any other overlay', () => {
     assert.equal(shouldPauseShopForOverlays({ guildTutorialActive: true }), true);
-    assert.equal(shouldPauseShopForOverlays({ guildTutorialActive: false }), false);
-    assert.equal(shouldPauseShopForOverlays({ guildTutorialActive: false, guildOpen: true }), true);
-    assert.equal(shouldPauseShopForOverlays({ guildTutorialActive: false, bagOpen: true }), true);
+    assert.equal(shouldPauseShopForOverlays({ gameplayTutorialActive: true }), true);
+    assert.equal(shouldPauseShopForOverlays({ guildTutorialActive: false, gameplayTutorialActive: false }), false);
+    assert.equal(shouldPauseShopForOverlays({ guildTutorialActive: false, gameplayTutorialActive: false, guildOpen: true }), true);
+    assert.equal(shouldPauseShopForOverlays({ guildTutorialActive: false, gameplayTutorialActive: false, bagOpen: true }), true);
   });
 });
