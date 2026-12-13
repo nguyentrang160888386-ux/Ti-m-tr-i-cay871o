@@ -1,0 +1,453 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect x=%272%27 y=%272%27 width=%2728%27 height=%2728%27 rx=%274%27 fill=%27%23d79a5e%27 stroke=%27%232a1c1c%27 stroke-width=%272%27/%3E%3Cpath d=%27M9 9l6 6M15 9l-6 6%27 stroke=%27%23e8432f%27 stroke-width=%273%27 stroke-linecap=%27round%27/%3E%3Ccircle cx=%2721%27 cy=%2721%27 r=%274%27 fill=%27none%27 stroke=%27%232f86e0%27 stroke-width=%273%27/%3E%3C/svg%3E">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0d0a24">
+<title>Phố Trò Chơi – Tiệm Bán Trái Cây</title>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Be+Vietnam+Pro:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="arcade.css">
+<style>
+/* PHỐ TRÒ CHƠI (concept 14/11): con phố đêm Việt Nam. Cổng chào đỏ + lồng đèn + dây đèn bóng; mỗi game = 1 gian hàng
+   (biển hiệu, mái bạt sọc, mặt tiền). Game đang mở: cửa cuốn kéo lên, đèn vàng, bàn cờ bày giữa. Sắp mở: cửa cuốn kéo xuống,
+   dán poster game + dấu đỏ SẮP MỞ. Hard edge, viền tối, bóng offset không blur (chỉ đèn được phép toả). */
+:root{--ol:#140c1c;--night1:#0d0a24;--night2:#2a1846;--curb:#4a4256;--curb2:#2c2636;--warm:#ffd27a}
+html,body{overflow:hidden;background:var(--night1)}
+body{display:block}
+#street{position:relative;height:100%;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;
+  background:
+    radial-gradient(1.2px 1.2px at 12% 8%,#fff 50%,transparent 51%),radial-gradient(1px 1px at 33% 4%,#fff 50%,transparent 51%),radial-gradient(1.4px 1.4px at 71% 6%,#fffbe0 50%,transparent 51%),
+    radial-gradient(1px 1px at 88% 12%,#fff 50%,transparent 51%),radial-gradient(1px 1px at 52% 15%,#cfd8ff 50%,transparent 51%),radial-gradient(1.2px 1.2px at 6% 22%,#fff 50%,transparent 51%),
+    linear-gradient(180deg,var(--night1) 0,#1a1238 260px,var(--night2) 520px,#1b1230 100%);
+  padding:env(safe-area-inset-top) 0 calc(24px + env(safe-area-inset-bottom))}
+.wrap{position:relative;max-width:1040px;margin:0 auto;padding:0 max(12px,env(safe-area-inset-right)) 0 max(12px,env(safe-area-inset-left))}
+
+/* thanh trên */
+.top{position:relative;z-index:5;display:flex;align-items:center;gap:8px;padding-top:8px}
+.me{display:flex;align-items:center;gap:6px;min-width:0;padding:4px 10px 4px 4px;background:#140c1ce6;border:2px solid #000;border-radius:4px;box-shadow:2px 2px 0 #000}
+.me i{flex:none;width:26px;height:26px;border:2px solid #000;border-radius:3px;background:linear-gradient(#ffe2c4,#f2b98a);display:grid;place-items:center;font:800 13px var(--display);color:#2a1c1c;font-style:normal}
+.me b{font:800 14px var(--display);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#fff}
+.top .sp{flex:1}
+.ibtn{width:40px;height:40px;display:grid;place-items:center;background:#3b2a52;border:2px solid #000;border-radius:4px;box-shadow:inset 2px 2px 0 #5a4478,inset -2px -2px 0 #1c1228,2px 2px 0 #000}
+.ibtn:active{transform:translateY(2px)}
+.ibtn[aria-pressed=false] .on,.ibtn[aria-pressed=true] .off{display:none}
+
+/* thành phố xa */
+.city{position:absolute;left:0;right:0;top:120px;height:150px;z-index:0;pointer-events:none;opacity:.9}
+.city svg{width:100%;height:100%}
+
+/* cổng chào */
+.gate{position:relative;z-index:2;margin:10px 0 0;height:210px}
+.gate .pil{position:absolute;bottom:0;width:30px;height:176px;background:linear-gradient(90deg,#8a1418,#d4302c 35%,#b8221f 70%,#7a0e12);border:3px solid var(--ol);box-shadow:3px 3px 0 #000}
+.gate .pil::before{content:'';position:absolute;left:-7px;right:-7px;top:-12px;height:14px;background:linear-gradient(#ffe27a,#c88a00);border:3px solid var(--ol)}
+.gate .pil::after{content:'';position:absolute;left:4px;right:4px;top:30px;bottom:14px;background:repeating-linear-gradient(0deg,transparent 0 22px,#ffcf33 22px 25px)}
+.gate .pl{left:4px}.gate .pr{right:4px}
+.gate .arch{position:absolute;left:0;right:0;top:12px;height:96px;padding:0 26px}
+.gate .roof{position:absolute;left:-2px;right:-2px;top:0;height:26px;background:linear-gradient(#5a2a12,#3a1a0a);border:3px solid var(--ol);clip-path:polygon(0 100%,4% 0,96% 0,100% 100%);}
+.gate .roof::after{content:'';position:absolute;left:6%;right:6%;bottom:3px;height:4px;background:repeating-linear-gradient(90deg,#ffcf33 0 10px,transparent 10px 16px)}
+.gate .board{position:absolute;left:22px;right:22px;top:22px;min-height:76px;padding:10px 6px 8px;background:linear-gradient(#d83a2c,#a8201c);border:4px solid var(--ol);border-radius:3px;
+  box-shadow:inset 0 0 0 3px #ffcf33,inset 0 0 0 6px #7a0e12,4px 4px 0 #000;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+.gate .board small{font:800 10.5px var(--display);letter-spacing:.22em;color:#ffe9a8}
+.gate .board h1{margin:0;font:800 clamp(30px,9.4vw,52px)/.95 var(--display);color:#ffe14d;letter-spacing:.02em;text-shadow:0 3px 0 #7a0e12,2px 0 0 #000,-2px 0 0 #000,0 5px 0 #000}
+.gate .lan{position:absolute;top:104px;width:30px;animation:sway 3.2s steps(8) infinite;transform-origin:50% -10px}
+.gate .lan.l1{left:44px}.gate .lan.l2{right:44px;animation-delay:-1.6s}
+@keyframes sway{50%{transform:rotate(5deg)}}
+.lights{position:absolute;left:0;right:0;top:120px;height:60px;pointer-events:none}
+.lights svg{width:100%;height:100%;overflow:visible}
+.bulb{animation:tw 2.4s steps(1) infinite}.bulb:nth-child(2n){animation-delay:-.8s}
+@keyframes tw{50%{opacity:.55}}
+.tagline{position:relative;z-index:2;margin:8px auto 0;max-width:460px;text-align:center;font:700 13px/1.45 var(--font);color:#e9dcff;text-shadow:0 2px 0 #000}
+
+/* vỉa hè dưới mỗi dãy */
+.row{position:relative;z-index:2;display:grid;gap:12px;padding:16px 0 18px;margin-top:6px}
+.row::after{content:'';position:absolute;left:-12px;right:-12px;bottom:0;height:18px;z-index:-1;background:linear-gradient(var(--curb) 0 5px,var(--curb2) 5px),var(--curb2);border-top:3px solid var(--ol);
+  box-shadow:inset 0 -4px 0 #1a1522;background-image:linear-gradient(var(--curb) 0 5px,transparent 5px),repeating-linear-gradient(90deg,transparent 0 46px,#1a152288 46px 48px)}
+.row.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+.lbl{position:relative;z-index:2;display:flex;align-items:center;gap:8px;margin-top:14px}
+.lbl b{padding:3px 10px;background:#140c1c;border:2px solid #000;border-radius:3px;font:800 13px var(--display);color:var(--gold);letter-spacing:.08em;box-shadow:2px 2px 0 #000}
+.lbl small{font:700 11.5px var(--font);color:#c9b6e4}
+
+/* ---------- gian hàng ---------- */
+.shop{position:relative;display:flex;flex-direction:column;align-items:stretch;padding:0;border:0;background:none;color:#fff;text-align:center;text-decoration:none;cursor:pointer}
+.signb{position:relative;z-index:3;align-self:center;max-width:94%;margin-bottom:-4px;padding:4px 12px;background:linear-gradient(var(--c1),var(--c2));border:3px solid var(--ol);border-radius:3px;box-shadow:inset 0 0 0 2px var(--c3),3px 3px 0 #000}
+.signb b{display:block;font:800 15px/1.1 var(--display);color:#fff;text-shadow:0 2px 0 #000;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.awn{position:relative;z-index:2;height:28px;border:3px solid var(--ol);border-bottom:0;
+  background:repeating-linear-gradient(90deg,var(--c1) 0 18px,#fff4dc 18px 36px);box-shadow:inset 0 4px 0 rgba(255,255,255,.22),inset 0 -6px 0 rgba(0,0,0,.18)}
+.awn::after{content:'';position:absolute;left:-3px;right:-3px;top:100%;height:12px;
+  background:radial-gradient(circle at 9px 0,var(--c1) 8px,var(--ol) 8px 11px,transparent 11px) -3px 0/36px 12px repeat-x,radial-gradient(circle at 27px 0,#fff4dc 8px,var(--ol) 8px 11px,transparent 11px) -3px 0/36px 12px repeat-x}
+.front{position:relative;flex:1;min-height:150px;margin:0 6px;border:3px solid var(--ol);border-top:0;background:#1a1222;overflow:hidden;box-shadow:4px 4px 0 #000}
+.front::before{content:'';position:absolute;inset:0;border-left:8px solid #3a2e46;border-right:8px solid #3a2e46;pointer-events:none;z-index:4}
+/* cửa cuốn */
+.shutter{position:absolute;inset:0 8px;z-index:2;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:16px 4px 12px;
+  background:repeating-linear-gradient(180deg,#9aa0ae 0 3px,#7d8392 3px 9px,#5d6270 9px 11px);box-shadow:inset 0 10px 0 #4a4f5c}
+.shutter::after{content:'';position:absolute;left:40%;right:40%;bottom:5px;height:5px;background:#2f3340;border:1.5px solid #000;border-radius:2px}
+.poster{position:relative;width:min(88%,124px);padding:8px 6px 6px;background:var(--paper,#fff6e0);border:2px solid var(--ol);transform:rotate(var(--tilt,-3deg));box-shadow:2px 3px 0 rgba(0,0,0,.45)}
+.poster::before,.poster::after{content:'';position:absolute;top:-6px;width:26px;height:11px;background:#f2e6b0cc;border:1px solid #0003}
+.poster::before{left:-6px;transform:rotate(-30deg)}.poster::after{right:-6px;transform:rotate(30deg)}
+.poster .ico{display:block;width:70%;height:auto;margin:0 auto;aspect-ratio:1}
+.poster .pp{display:block;margin-top:2px;font:800 9.5px var(--display);color:#3a2a1a;letter-spacing:.04em}
+.stamp{position:absolute;right:2px;top:6px;padding:1px 5px;border:2.5px solid #d8281e;border-radius:3px;color:#d8281e;font:800 12.5px/1.1 var(--display);letter-spacing:.06em;transform:rotate(-14deg);background:#fff6e080;
+  -webkit-mask:repeating-linear-gradient(35deg,#000 0 3px,#000a 3px 4px);mask:repeating-linear-gradient(35deg,#000 0 3px,#000a 3px 4px)}
+.padlock{position:absolute;z-index:3;right:14px;bottom:4px}
+.plate{position:absolute;left:12px;bottom:8px;padding:1px 5px;background:#2f3340;border:1.5px solid #000;border-radius:2px;font:800 9.5px var(--display);color:#e8ecf4;letter-spacing:.03em}
+.shutter{padding-bottom:30px!important}
+.shop.locked .tip{display:none}
+.shop.rattle .shutter{animation:rattle .3s steps(6)}
+@keyframes rattle{20%{transform:translateY(-3px)}40%{transform:translateY(1px)}60%{transform:translateY(-2px)}80%{transform:translateY(1px)}}
+.shop:focus-visible{outline:3px solid var(--cyan);outline-offset:3px}
+
+/* gian Cờ Caro đang mở */
+.shop.open .front{min-height:0;background:radial-gradient(90% 80% at 50% 30%,#fff1c0,#f0b85a 55%,#a8622a);display:grid;grid-template-columns:auto 1fr;gap:12px;align-items:center;padding:14px 18px 14px;text-align:left}
+.shop.open .rolled{position:absolute;z-index:3;left:8px;right:8px;top:0;height:12px;background:repeating-linear-gradient(180deg,#9aa0ae 0 3px,#5d6270 3px 5px);border-bottom:2px solid var(--ol)}
+.shop.open .neon{position:absolute;z-index:5;right:16px;top:20px;padding:2px 8px;border:2px solid #8dffb0;border-radius:4px;font:800 11px var(--display);color:#eafff0;letter-spacing:.06em;
+  text-shadow:0 0 6px #4dff88;box-shadow:0 0 10px #4dff88,inset 0 0 6px #4dff88;background:#0b2a16;animation:neon 2.4s steps(1) infinite}
+@keyframes neon{0%,88%,92%,100%{opacity:1}90%{opacity:.4}}
+.table{position:relative;width:132px;height:132px;padding:6px;background:linear-gradient(#8a5530,#5a3418);border:3px solid var(--ol);border-radius:4px;box-shadow:3px 4px 0 rgba(40,20,8,.55)}
+.table canvas{display:block;width:100%!important;height:100%!important;border:2px solid #2a1a0c}
+.table .cup{position:absolute;right:-14px;bottom:-12px}
+.ocopy{min-width:0;color:#3a2210}
+.ocopy h2{margin:0;font:800 30px/1 var(--display);color:#fff;text-shadow:0 3px 0 #7a3a10,2px 0 0 #3a1a08,-2px 0 0 #3a1a08,0 5px 0 #3a1a08}
+.ocopy p{margin:6px 0 8px;font:700 12.5px/1.4 var(--font);color:#4a2a10}
+.tags{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:10px}
+.tg{padding:1px 7px;border:2px solid var(--ol);border-radius:3px;font:800 10.5px var(--display);background:#fff6e0;color:#5a3418}
+.play{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:46px;padding:0 20px;border:3px solid var(--ol);border-radius:4px;
+  background:linear-gradient(#ff7a5a 50%,#e8432f 50%);color:#fff;font:800 18px var(--display);text-shadow:0 2px 0 #7a1a10;box-shadow:inset 0 -4px 0 #a8231a,inset 0 2px 0 #ffb8a0,3px 3px 0 var(--ol)}
+.shop.open:active .play{transform:translateY(2px);box-shadow:inset 0 -2px 0 #a8231a,1px 1px 0 var(--ol)}
+.shop.open .signb{padding:6px 18px}
+.shop.open .signb b{font-size:20px;color:#ffe14d}
+
+.foot{position:relative;z-index:2;margin-top:16px;padding:10px 12px;border:2px solid #000;border-radius:4px;background:#140c1ce6;font:600 12px/1.5 var(--font);color:#c9b6e4}
+.foot b{color:var(--gold)}.foot a{color:var(--cyan);font-weight:800}
+.toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));z-index:9;transform:translateX(-50%);max-width:calc(100vw - 32px);padding:9px 14px;border:2px solid #000;border-radius:4px;background:#2a1846;color:#fff;font:700 13px var(--font);box-shadow:3px 3px 0 #000}
+
+@media (max-width:400px){.shop.open .front{grid-template-columns:1fr;justify-items:center;text-align:center}.ocopy .tags{justify-content:center}.table{width:120px;height:120px}}
+@media (min-width:700px){.row.two{grid-template-columns:repeat(4,minmax(0,1fr))}.gate{height:230px}.table{width:160px;height:160px}.ocopy h2{font-size:38px}}
+@media (orientation:landscape) and (max-height:560px){.gate{height:150px}.gate .pil{height:120px}.gate .lan{display:none}.lights{top:96px}.tagline{display:none}.row.two{grid-template-columns:repeat(4,minmax(0,1fr))}.front{min-height:126px}.poster .ico{width:54%}}
+@media (prefers-reduced-motion:reduce){.gate .lan,.bulb,.shop.open .neon{animation:none}}
+
+/* ===== Bố cục SẢNH (kiểu lobby portal game lớn): PC = cột thể loại trái + thanh trên (tìm, ví) + banner + tin chạy + lưới ô game.
+   Điện thoại giữ cổng chào + gian Caro lớn, thêm hàng chip thể loại. ===== */
+.app{position:relative}
+.side,.d-only{display:none}
+.chips{position:relative;z-index:3;display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:12px -12px 0;padding:2px 12px 4px}
+.chips::-webkit-scrollbar{display:none}
+.cat{flex:none;display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 12px;border:2px solid #000;border-radius:4px;background:#2a1846;color:#e9dcff;font:800 13px var(--display);box-shadow:2px 2px 0 #000;white-space:nowrap}
+.cat i{font-style:normal;min-width:18px;padding:0 4px;border-radius:2px;background:#0006;font-size:11px;text-align:center}
+.cat[aria-pressed=true]{background:linear-gradient(#ffe56b 50%,#ffcf33 50%);color:#2a1c1c;box-shadow:inset 0 -3px 0 #c88a00,2px 2px 0 #000}
+.cat[aria-pressed=true] i{background:#0002}
+.ticker{position:relative;z-index:3;display:flex;align-items:center;gap:0;margin-top:12px;height:34px;border:2px solid #000;border-radius:4px;background:#140c1c;overflow:hidden;box-shadow:2px 2px 0 #000}
+.ticker b{flex:none;height:100%;display:flex;align-items:center;padding:0 10px;background:#e8432f;color:#fff;font:800 12px var(--display);letter-spacing:.06em;border-right:2px solid #000}
+.ticker .tk{flex:1;overflow:hidden;white-space:nowrap;-webkit-mask:linear-gradient(90deg,transparent,#000 20px,#000 calc(100% - 20px),transparent);mask:linear-gradient(90deg,transparent,#000 20px,#000 calc(100% - 20px),transparent)}
+.ticker .tk span{display:inline-block;padding-left:100%;will-change:transform;font:700 12.5px/30px var(--font);color:#ffe9a8;animation:tick 32s steps(320) infinite}
+.ticker .tk em{font-style:normal;color:#8dffb0;margin:0 18px}
+@keyframes tick{to{transform:translateX(-100%)}}
+.grid{position:relative;z-index:2;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 12px;margin-top:12px}
+.shop{padding-bottom:14px}
+.shop::after{content:'';position:absolute;left:-6px;right:-6px;bottom:0;height:12px;background:linear-gradient(var(--curb) 0 4px,var(--curb2) 4px);border:2px solid var(--ol);border-radius:2px;z-index:0}
+.shop.open::after{display:none}
+.empty{grid-column:1/-1;padding:24px;text-align:center;font:700 13px var(--font);color:#c9b6e4;border:2px dashed #ffffff33;border-radius:4px}
+/* ô Caro dạng gian đang mở trong lưới (PC) */
+.shop.tile-open .front{background:radial-gradient(90% 80% at 50% 30%,#fff1c0,#f0b85a 55%,#a8622a);display:grid;place-items:center}
+.shop.tile-open .front canvas{width:72%!important;height:auto!important;aspect-ratio:1;border:3px solid #5a3418;box-shadow:3px 3px 0 rgba(40,20,8,.5)}
+.shop.tile-open .rolled{position:absolute;z-index:3;left:8px;right:8px;top:0;height:10px;background:repeating-linear-gradient(180deg,#9aa0ae 0 3px,#5d6270 3px 5px);border-bottom:2px solid var(--ol)}
+.shop.tile-open .neon{position:absolute;z-index:5;right:14px;top:16px;padding:1px 6px;border:2px solid #8dffb0;border-radius:4px;font:800 10px var(--display);color:#eafff0;text-shadow:0 0 6px #4dff88;box-shadow:0 0 8px #4dff88;background:#0b2a16}
+.hov{position:absolute;inset:0 8px;z-index:6;display:grid;place-items:center;background:#0d0a24b0;opacity:0;transition:opacity .12s steps(3)}
+.hov span{padding:8px 16px;border:3px solid var(--ol);border-radius:4px;font:800 15px var(--display);color:#fff;background:linear-gradient(#ff7a5a 50%,#e8432f 50%);box-shadow:3px 3px 0 var(--ol)}
+.shop.locked .hov span{background:linear-gradient(#a8a8b3 50%,#7c7c88 50%);color:#fff}
+
+@media (min-width:1024px){
+  html,body{background:#0d0a24}
+  #street{padding:0}
+  .app{display:grid;grid-template-columns:232px minmax(0,1fr);min-height:100%}
+  .side{display:flex;flex-direction:column;gap:6px;position:sticky;top:0;height:100vh;padding:14px 12px;background:linear-gradient(#1c1236,#140c26);border-right:3px solid #000;box-shadow:inset -3px 0 0 #2e2050;z-index:6}
+  .logo{position:relative;margin-bottom:10px;padding:14px 8px 10px;text-align:center;background:linear-gradient(#d83a2c,#a8201c);border:3px solid var(--ol);border-radius:3px;box-shadow:inset 0 0 0 2px #ffcf33,3px 3px 0 #000}
+  .logo::before{content:'';position:absolute;left:-6px;right:-6px;top:-8px;height:12px;background:linear-gradient(#5a2a12,#3a1a0a);border:2px solid var(--ol);clip-path:polygon(0 100%,5% 0,95% 0,100% 100%)}
+  .logo small{display:block;font:800 9px var(--display);letter-spacing:.2em;color:#ffe9a8}
+  .logo b{display:block;font:800 25px/1 var(--display);color:#ffe14d;text-shadow:0 2px 0 #7a0e12,1px 0 0 #000,-1px 0 0 #000,0 3px 0 #000}
+  .side h3{margin:10px 4px 2px;font:800 10.5px var(--display);letter-spacing:.16em;color:#8a7aa8}
+  .side .cat{width:100%;justify-content:flex-start;min-height:42px;font-size:14px;background:#24183e;box-shadow:none;border-color:#000}
+  .side .cat .ci{width:22px;height:22px;flex:none}
+  .side .cat i{margin-left:auto}
+  .side .cat:hover{background:#30224f}
+  .side .cat[aria-pressed=true]{background:linear-gradient(#ffe56b 50%,#ffcf33 50%);box-shadow:inset 0 -3px 0 #c88a00}
+  .side .note{margin-top:auto;padding:10px;border:2px solid #000;border-radius:4px;background:#0d0a24;font:600 11.5px/1.45 var(--font);color:#c9b6e4}
+  .side .note b{color:var(--gold)}
+  .wrap{max-width:1320px;width:100%;padding:0 24px 32px}
+  .m-only{display:none!important}
+  .d-only{display:block}
+  .top{position:sticky;top:0;z-index:7;margin:0 -24px;padding:10px 24px;background:#0d0a24e8;border-bottom:2px solid #000}
+  .search{display:flex;align-items:center;gap:8px;flex:0 1 360px;height:40px;padding:0 10px;border:2px solid #000;border-radius:4px;background:#1c1236;box-shadow:inset 2px 2px 0 #0008}
+  .search input{flex:1;min-width:0;border:0;background:none;outline:0;font:700 14px var(--font);color:#fff}
+  .search input::placeholder{color:#8a7aa8}
+  .search:focus-within{box-shadow:0 0 0 3px var(--cyan)}
+  .wallet{display:flex;gap:6px}
+  .wallet span{display:flex;align-items:center;gap:5px;height:36px;padding:0 10px 0 6px;border:2px solid #000;border-radius:4px;background:#140c1c;font:800 14px var(--display);color:var(--gold)}
+  /* banner */
+  .hero{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:14px;margin-top:16px}
+  .ban{position:relative;overflow:hidden;border:3px solid #000;border-radius:6px;box-shadow:4px 4px 0 #000;text-decoration:none;color:#fff}
+  .ban.big{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:20px;min-height:300px;padding:28px 32px;
+    background:radial-gradient(60% 90% at 78% 60%,#ffb86a55,transparent 70%),linear-gradient(120deg,#2a1240,#4a1a2a 60%,#7a2a14)}
+  .ban.big .bl{position:absolute;left:0;right:0;top:0;height:46px;pointer-events:none}
+  .ban.big .bl svg{width:100%;height:100%}
+  .ban .kick{display:inline-block;padding:2px 8px;border:2px solid #8dffb0;border-radius:3px;background:#0b2a16;color:#eafff0;font:800 11px var(--display);letter-spacing:.08em;box-shadow:0 0 10px #4dff88}
+  .ban.big h2{margin:10px 0 6px;font:800 56px/.95 var(--display);color:#ffe14d;text-shadow:0 4px 0 #7a1a10,3px 0 0 #000,-3px 0 0 #000,0 7px 0 #000}
+  .ban.big p{margin:0 0 16px;max-width:440px;font:700 14.5px/1.5 var(--font);color:#ffe9d0}
+  .ban.big .tags .tg{font-size:12px}
+  .ban.big .play{font-size:20px;min-height:52px;padding:0 26px}
+  .ban.big .art{position:relative;width:240px;height:240px;padding:8px;background:linear-gradient(#8a5530,#5a3418);border:4px solid var(--ol);border-radius:4px;box-shadow:6px 6px 0 #000;transform:rotate(3deg)}
+  .ban.big .art canvas{width:100%!important;height:100%!important;display:block}
+  .ban.big .art .cup{position:absolute;right:-20px;bottom:-18px}
+  .ban.big:hover .play{filter:brightness(1.08)}
+  .stack{display:grid;grid-template-rows:1fr 1fr;gap:14px}
+  .ban.sm{display:flex;flex-direction:column;justify-content:center;gap:4px;padding:16px 18px}
+  .ban.sm b{font:800 22px/1 var(--display);text-shadow:0 2px 0 #000}
+  .ban.sm small{font:700 12.5px/1.4 var(--font);color:#ffffffd0}
+  .ban.sm .cd{font:800 26px var(--display);color:#fff;text-shadow:0 2px 0 #000}
+  .ban.cup{background:linear-gradient(135deg,#7a5a00,#3a2a00);box-shadow:inset 0 0 0 2px #ffcf33,4px 4px 0 #000}
+  .ban.cup b{color:#ffe14d}
+  .ban.soon{background:linear-gradient(135deg,#3a1f72,#1c1040);box-shadow:inset 0 0 0 2px #a07bff,4px 4px 0 #000}
+  .ban.sm .minis{display:flex;gap:4px;margin-top:4px}.ban.sm .minis svg{width:30px;height:30px;padding:2px;background:#0004;border:1.5px solid #000;border-radius:3px}
+  .ban.sm .bico{position:absolute;right:12px;bottom:10px;opacity:.9}
+  .sechd{display:flex;align-items:baseline;gap:10px;margin-top:22px}
+  .sechd b{font:800 20px var(--display);color:#fff;text-shadow:0 2px 0 #000}
+  .sechd small{font:700 12.5px var(--font);color:#c9b6e4}
+  .grid{grid-template-columns:repeat(auto-fill,minmax(186px,1fr));gap:22px 18px;margin-top:12px}
+  .shop{transition:transform .1s steps(3)}
+  .shop:hover{transform:translateY(-5px)}
+  .shop:hover .hov{opacity:1}
+  .front{min-height:170px}
+  .foot{margin-top:24px}
+}
+@media (min-width:1024px) and (prefers-reduced-motion:reduce){.ticker .tk span{animation:none;padding-left:0}}
+@media (max-width:1023px){.ticker .tk span{animation-duration:26s}}
+@media (prefers-reduced-motion:reduce){.ticker .tk span{animation:none;padding-left:0}}
+.gate,.ticker,#mSoi,#chips,#sideCats,.side h3,#mOpen>.lbl,[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div id="street"><div class="app">
+  <aside class="side" aria-label="Thể loại">
+    <div class="logo"><small>TIỆM BÁN TRÁI CÂY</small><b>PHỐ TRÒ CHƠI</b></div>
+    <h3>THỂ LOẠI</h3>
+    <div id="sideCats"></div>
+    <div class="note"><b>Tiệm vẫn bán hàng</b> trong lúc bạn chơi: khách vẫn vào, doanh thu vẫn tính.</div>
+  </aside>
+  <div class="wrap">
+  <div class="city m-only" aria-hidden="true"><svg viewBox="0 0 400 150" preserveAspectRatio="none" id="city"></svg></div>
+  <div class="top">
+    <div class="me"><i aria-hidden="true">★</i><b id="meName">Chủ tiệm</b></div>
+    <label class="search d-only"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><circle cx="7.5" cy="7.5" r="5.5" fill="none" stroke="#c9b6e4" stroke-width="2.4"/><path d="M12 12l4 4" stroke="#c9b6e4" stroke-width="2.6" stroke-linecap="round"/></svg><input id="q" type="search" placeholder="Tìm trò chơi…" aria-label="Tìm trò chơi" autocomplete="off"></label>
+    <span class="sp"></span>
+    <div class="wallet d-only" id="wallet"></div>
+    <button class="ibtn" id="snd" aria-pressed="true" aria-label="Bật/tắt nhạc"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="#ffe14d" stroke="#000" stroke-width="1.6" stroke-linejoin="round"/><path class="on" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/><path class="off" d="M16 9l5 6M21 9l-5 6" stroke="#ff6b66" stroke-width="2.4" stroke-linecap="round"/></svg></button>
+  </div>
+
+  <header class="gate m-only">
+    <span class="pil pl"></span><span class="pil pr"></span>
+    <div class="arch"><span class="roof"></span><div class="board"><small>TIỆM BÁN TRÁI CÂY · GÓC GIẢI TRÍ</small><h1>PHỐ TRÒ CHƠI</h1></div></div>
+    <span class="lan l1" id="lan1"></span><span class="lan l2" id="lan2"></span>
+    <div class="lights" aria-hidden="true"><svg id="lights" viewBox="0 0 400 60" preserveAspectRatio="none"></svg></div>
+  </header>
+  <p class="tagline m-only">Đấu với chủ tiệm khác, leo hạng, nhận tiền thưởng về tiệm. Tiệm vẫn mở cửa và bán hàng trong lúc bạn chơi.</p>
+
+  <section class="hero d-only">
+    <a class="ban big" href="../caro/index.html" data-open="caro"><span class="bl" aria-hidden="true"><svg id="lights2" viewBox="0 0 400 46" preserveAspectRatio="none"></svg></span>
+      <div><span class="kick">● VỪA KHAI TRƯƠNG</span><h2>CỜ CARO</h2><p>Năm quân liền hàng là thắng. Tìm trận xếp hạng ELO, leo 9 bậc từ Gà Mờ tới Kỳ Vương, tranh Cúp Tuần nhận tiền thưởng về tiệm.</p>
+        <div class="tags"><span class="tg">1 VS 1</span><span class="tg">XẾP HẠNG ELO</span><span class="tg">CÚP TUẦN</span></div>
+        <span class="play">VÀO CHƠI <svg width="16" height="16" viewBox="0 0 18 18" aria-hidden="true"><path d="M5 3l9 6-9 6z" fill="#fff" stroke="#7a1a10" stroke-width="1.4"/></svg></span></div>
+      <div class="art"><span id="heroBoard"></span><span class="cup" id="heroCup"></span></div></a>
+    <div class="stack">
+      <a class="ban sm cup" href="../caro/index.html" data-open="caro"><small>CÚP TUẦN <span id="cupN"></span> · Cờ Caro</small><b>Top 1 nhận 50.000đ tiền thưởng tiệm</b><span class="cd" id="cupLeft"></span><small>chốt Chủ nhật 21:00</small><span class="bico" id="cupIco"></span></a>
+      <div class="ban sm soon"><small>SẮP KHAI TRƯƠNG</small><b>7 trò chơi mới</b><small>Ô Ăn Quan, Cá Ngựa, Lô Tô, Tỷ Phú…</small><span class="minis" id="minis"></span></div>
+    </div>
+  </section>
+
+  <div class="ticker"><b>TIN PHỐ</b><div class="tk"><span id="tick"></span></div></div>
+  <div class="chips m-only" id="chips" role="toolbar" aria-label="Thể loại"></div>
+
+  <div class="m-only" id="mOpen">
+    <div class="lbl"><b>ĐANG MỞ CỬA</b></div>
+    <div class="row">
+      <a class="shop open" href="../caro/index.html" id="caro" style="--c1:#e8432f;--c2:#a8231a;--c3:#ffb8a0">
+        <span class="signb"><b>CỜ CARO</b></span>
+        <span class="awn"></span>
+        <span class="front"><span class="rolled"></span><span class="neon">● ĐANG MỞ</span>
+          <span class="table"><span id="caroBoard"></span><span class="cup" id="caroCup"></span></span>
+          <span class="ocopy"><h2>Cờ Caro</h2><p>Năm quân liền hàng là thắng. Tìm trận xếp hạng, leo 9 bậc từ Gà Mờ tới Kỳ Vương.</p>
+            <span class="tags"><span class="tg">1 VS 1</span><span class="tg">XẾP HẠNG ELO</span><span class="tg">CÚP TUẦN</span></span>
+            <span class="play">VÀO CHƠI <svg width="16" height="16" viewBox="0 0 18 18" aria-hidden="true"><path d="M5 3l9 6-9 6z" fill="#fff" stroke="#7a1a10" stroke-width="1.4"/></svg></span></span>
+        </span>
+      </a>
+      <a class="shop open" href="../ma-soi/index.html" id="mSoi" data-open="soi" style="--c1:#2c3550;--c2:#10131f;--c3:#8e9ab4">
+        <span class="signb"><b>MA SÓI</b></span>
+        <span class="awn"></span>
+        <span class="front" style="background:radial-gradient(90% 80% at 50% 30%,#4a5a86,#232b48 60%,#10131f)"><span class="rolled"></span><span class="neon">● ĐANG MỞ</span>
+          <span class="table"><svg viewBox="0 0 64 64" width="120" height="120" aria-hidden="true" id="mSoiIc"></svg></span>
+          <span class="ocopy" style="color:#fff"><h2 style="color:#ffe14d">Ma Sói</h2><p style="color:#dfe6ff">Đêm Sói cắn, sáng cả làng tìm Sói. Chat chữ và voice cùng lúc, thẻ vai, ngôi làng chuyển động.</p>
+            <span class="tags"><span class="tg">6–10 NGƯỜI</span><span class="tg">VOICE</span><span class="tg">CHAT</span></span>
+            <span class="play">VÀO LÀNG <svg width="16" height="16" viewBox="0 0 18 18" aria-hidden="true"><path d="M5 3l9 6-9 6z" fill="#fff" stroke="#7a1a10" stroke-width="1.4"/></svg></span></span>
+        </span>
+      </a>
+    </div>
+  </div>
+
+  <div class="sechd d-only"><b id="secT">Tất cả trò chơi</b><small id="secN"></small></div>
+  <div class="lbl m-only" id="mSoon"><b>SẮP KHAI TRƯƠNG</b><small>cửa còn đóng, mở dần</small></div>
+  <div class="grid" id="grid"></div>
+
+  <div class="foot"><b>Ván đấu không làm tiệm dừng:</b> khách vẫn vào, tiệm vẫn bán hàng và tính tiền. Nhạc tiệm tự nhỏ lại khi bạn vào Phố Trò Chơi.</div>
+  </div>
+</div></div>
+
+<script src="pixel.js"></script>
+<script src="sfx.js"></script>
+<script src="../caro/rewards.js"></script>
+<script src="../caro/board-hd.js"></script>
+<script>
+(function () {
+  'use strict';
+  const $ = (id) => document.getElementById(id), S = window.Sfx;
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const O = 'stroke="#2a1c1c" stroke-width="2.4" stroke-linejoin="round"';
+  /* icon HD 64×64: khối màu + gradient + viền tối, highlight trên-trái */
+  const D = `<defs>
+    <linearGradient id="gW" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d79a5e"/><stop offset="1" stop-color="#8a5530"/></linearGradient>
+    <linearGradient id="gG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff2a8"/><stop offset=".5" stop-color="#ffcf33"/><stop offset="1" stop-color="#c88a00"/></linearGradient>
+    <linearGradient id="gR" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff7a66"/><stop offset="1" stop-color="#c62a1a"/></linearGradient>
+    <linearGradient id="gB" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6ab6ff"/><stop offset="1" stop-color="#1f5fc0"/></linearGradient>
+    <linearGradient id="gN" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7bd88a"/><stop offset="1" stop-color="#2a8a3e"/></linearGradient>
+    <linearGradient id="gP" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fffaf0"/><stop offset="1" stop-color="#e9dcc0"/></linearGradient>
+    <linearGradient id="gS" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3b6fd8"/><stop offset="1" stop-color="#16306e"/></linearGradient></defs>`;
+  const ICON = {
+    oan: `<rect x="5" y="20" width="54" height="26" rx="13" fill="url(#gW)" ${O}/><path d="M18 21v24M46 21v24M18 33h28M32 21v24" stroke="#5a3418" stroke-width="2"/>
+      <circle cx="11.5" cy="33" r="4.5" fill="#f2f2f2" ${O}/><circle cx="52.5" cy="33" r="4.5" fill="#f2f2f2" ${O}/>
+      ${[[24,27],[27,28],[39,39],[37,27],[24,38],[41,29],[28,39]].map(([x,y]) => `<circle cx="${x}" cy="${y}" r="2.6" fill="#c9cfd8" stroke="#2a1c1c" stroke-width="1.4"/>`).join('')}
+      <path d="M8 26a12 12 0 0 1 6-4" stroke="#ffe0b8" stroke-width="2" fill="none" stroke-linecap="round"/>`,
+    ngua: `<rect x="6" y="6" width="52" height="52" rx="4" fill="url(#gP)" ${O}/><rect x="6" y="6" width="22" height="22" fill="#e53935" stroke="#2a1c1c" stroke-width="2"/><rect x="36" y="6" width="22" height="22" fill="#1e88e5" stroke="#2a1c1c" stroke-width="2"/><rect x="6" y="36" width="22" height="22" fill="#43a047" stroke="#2a1c1c" stroke-width="2"/><rect x="36" y="36" width="22" height="22" fill="#ffcf33" stroke="#2a1c1c" stroke-width="2"/>
+      <path d="M24 46c0-8 2-14 8-18l-2-5 5 2c5 0 8 3 8 7l-4 2-3-1c-2 4-1 9 2 13z" fill="url(#gR)" ${O}/><circle cx="36" cy="27.5" r="1.4" fill="#2a1c1c"/>
+      <rect x="40" y="40" width="14" height="14" rx="3" fill="#fff" ${O} transform="rotate(12 47 47)"/><circle cx="44" cy="44" r="1.5" fill="#2a1c1c"/><circle cx="49.5" cy="50" r="1.5" fill="#2a1c1c"/><circle cx="47" cy="47" r="1.5" fill="#2a1c1c"/>`,
+    loto: `<rect x="5" y="12" width="40" height="40" rx="3" fill="url(#gP)" ${O} transform="rotate(-8 25 32)"/>
+      <g transform="rotate(-8 25 32)" font-family="Baloo 2,sans-serif" font-weight="800" font-size="8" fill="#2a1c1c">${[['12',11,24],['47',23,24],['86',35,24],['5',13,35],['33',23,35],['71',35,35],['29',11,46],['64',23,46],['90',35,46]].map(([t,x,y]) => `<text x="${x}" y="${y}">${t}</text>`).join('')}<circle cx="27" cy="32" r="6" fill="none" stroke="#e53935" stroke-width="2.2"/></g>
+      <circle cx="46" cy="40" r="13" fill="url(#gR)" ${O}/><circle cx="46" cy="40" r="7.5" fill="#fff" stroke="#2a1c1c" stroke-width="1.6"/><text x="46" y="44" text-anchor="middle" font-family="Baloo 2,sans-serif" font-weight="800" font-size="10" fill="#2a1c1c">88</text><path d="M37 33a10 10 0 0 1 6-4" stroke="#ffd0c8" stroke-width="2" fill="none" stroke-linecap="round"/>`,
+    typhu: `<path d="M8 30L26 15l18 15v22H8z" fill="url(#gR)" ${O}/><rect x="13" y="30" width="26" height="22" fill="#fff4dc" ${O}/><rect x="22" y="38" width="8" height="14" fill="#8a5530" stroke="#2a1c1c" stroke-width="2"/><rect x="15" y="33" width="6" height="5" fill="#6ab6ff" stroke="#2a1c1c" stroke-width="1.6"/>
+      ${[0,1,2,3].map((i) => `<ellipse cx="48" cy="${54 - i * 5}" rx="10" ry="4" fill="url(#gG)" stroke="#2a1c1c" stroke-width="2"/>`).join('')}<text x="48" y="40" text-anchor="middle" font-family="Baloo 2,sans-serif" font-weight="800" font-size="8" fill="#7a4a00">₫</text>
+      <rect x="40" y="6" width="16" height="16" rx="3" fill="#fff" ${O} transform="rotate(-14 48 14)"/><circle cx="44.5" cy="11" r="1.6" fill="#e53935"/><circle cx="51" cy="17" r="1.6" fill="#e53935"/>`,
+    bai: `${[['#e53935',-24,12],['#ffcf33',-8,4],['#43a047',8,4],['#1e88e5',24,12]].map(([c,r,dy]) => `<g transform="rotate(${r} 32 58)"><rect x="20" y="${8 + dy}" width="24" height="36" rx="4" fill="${c}" ${O}/><ellipse cx="32" cy="${26 + dy}" rx="8" ry="11" fill="#fff" transform="rotate(25 32 ${26 + dy})"/></g>`).join('')}
+      <g transform="rotate(24 32 58)"><text x="32" y="44" text-anchor="middle" font-family="Baloo 2,sans-serif" font-weight="800" font-size="12" fill="#1e88e5" stroke="#2a1c1c" stroke-width=".8">+2</text></g>`,
+    soi: `<circle cx="46" cy="16" r="10" fill="#fff6c0" stroke="#2a1c1c" stroke-width="2"/><circle cx="43" cy="14" r="2" fill="#e6d79a"/><circle cx="49" cy="19" r="1.4" fill="#e6d79a"/>
+      <path d="M10 58l4-22-4-18 11 9h14l11-9-4 18 4 22z" fill="#5d6a86" ${O}/><path d="M19 58l3-14h12l3 14z" fill="#c9d1e0" stroke="#2a1c1c" stroke-width="2"/><path d="M15 36l8-4M41 36l-8-4" stroke="#2a1c1c" stroke-width="2"/>
+      <path d="M19 37l6 2-6 2zM37 37l-6 2 6 2z" fill="#ffcf33" stroke="#2a1c1c" stroke-width="1.2"/><path d="M26 47l2 3 2-3M30 47l2 3 2-3" fill="#fff" stroke="#2a1c1c" stroke-width="1.2"/><path d="M14 22l4 5" stroke="#8e9ab4" stroke-width="2"/>`,
+    ca: `<path d="M2 46c6-3 10-3 15 0s10 3 15 0 10-3 15 0 10 3 15 0v16H2z" fill="url(#gS)" stroke="#2a1c1c" stroke-width="2"/><path d="M6 50c4-2 7-2 10 0M36 50c4-2 7-2 10 0" stroke="#9fd0ff" stroke-width="2" fill="none" stroke-linecap="round"/>
+      <path d="M8 6l40 28" stroke="#8a5530" stroke-width="3.2" stroke-linecap="round"/><path d="M8 6l40 28" stroke="#d79a5e" stroke-width="1.4" stroke-linecap="round"/><path d="M48 34v6" stroke="#2a1c1c" stroke-width="1.2"/>
+      <path d="M30 30c5-7 14-7 18 0-4 7-13 7-18 0z" fill="url(#gG)" ${O} transform="rotate(-25 39 30)"/><path d="M27 24l-4-5 1 9z" fill="#ffcf33" stroke="#2a1c1c" stroke-width="2"/><circle cx="43" cy="25.5" r="1.6" fill="#2a1c1c"/>
+      <circle cx="24" cy="40" r="2" fill="#9fd0ff" stroke="#2a1c1c" stroke-width="1"/><circle cx="52" cy="42" r="1.6" fill="#9fd0ff" stroke="#2a1c1c" stroke-width="1"/>`,
+    tuong: `<circle cx="32" cy="34" r="24" fill="url(#gW)" ${O}/><circle cx="32" cy="34" r="18" fill="#fff4dc" stroke="#c62a1a" stroke-width="2.4"/><circle cx="32" cy="34" r="14.5" fill="none" stroke="#c62a1a" stroke-width="1.2"/>
+      <text x="32" y="42" text-anchor="middle" font-family="serif" font-weight="900" font-size="22" fill="#c62a1a">帥</text><path d="M14 24a20 20 0 0 1 9-9" stroke="#f3c79a" stroke-width="2.4" fill="none" stroke-linecap="round"/>`,
+  };
+  const GAMES = [
+    { id: 'oan', name: 'Ô Ăn Quan', tip: 'Rải sỏi, ăn quan, ván nhanh 3 phút.', ppl: '2 NGƯỜI', c: ['#6b3f1f', '#2e1a10', '#c48a52'] },
+    { id: 'ngua', name: 'Cờ Cá Ngựa', tip: 'Gieo xúc xắc, đá ngựa đối thủ về chuồng.', ppl: '2–4 NGƯỜI', c: ['#1d4f8a', '#10213c', '#56b8ff'] },
+    { id: 'loto', name: 'Lô Tô', tip: 'MC hát số, đủ hàng thì hô KINH!', ppl: '2–30 NGƯỜI', c: ['#8a1d3a', '#3a0d1c', '#ff7fa8'] },
+    { id: 'typhu', name: 'Cờ Tỷ Phú', tip: 'Mua đất, xây nhà, thu tiền thuê.', ppl: '2–6 NGƯỜI', c: ['#1d6b2c', '#0e2a14', '#7bd88a'] },
+    { id: 'bai', name: 'Bài Đổi Màu', tip: 'Ra lá cùng màu hoặc cùng số, hết bài là thắng.', ppl: '2–8 NGƯỜI', c: ['#7a3fa0', '#2a1240', '#c79bff'] },
+    { id: 'soi', name: 'Ma Sói', tip: 'Đêm sói cắn, ngày cả làng bỏ phiếu.', ppl: '6–10 NGƯỜI', c: ['#2c3550', '#10131f', '#8e9ab4'] },
+    { id: 'ca', name: 'Câu Cá', tip: 'Thả cần, canh nhịp, săn cá hiếm.', ppl: 'NHIỀU NGƯỜI', c: ['#0f6b78', '#08262c', '#5fd8e8'] },
+    { id: 'tuong', name: 'Cờ Tướng', tip: 'Bàn gỗ, mỗi bên 10 phút.', ppl: '2 NGƯỜI', c: ['#7a2a1a', '#2e0f0a', '#ff9a6a'] },
+  ];
+  const lockI = '<svg width="22" height="24" viewBox="0 0 22 24" aria-hidden="true"><path d="M6 10V7a5 5 0 0 1 10 0v3" fill="none" stroke="#2a1c1c" stroke-width="4.4"/><path d="M6 10V7a5 5 0 0 1 10 0v3" fill="none" stroke="#c9ced8" stroke-width="2"/><rect x="2" y="10" width="18" height="13" rx="2" fill="url(#gG)" stroke="#2a1c1c" stroke-width="2"/><circle cx="11" cy="16" r="2" fill="#2a1c1c"/></svg>';
+  const CAT = { caro: ['co', '1v1'], oan: ['co', '1v1'], ngua: ['co', 'party'], loto: ['party', 'relax'], typhu: ['co', 'party'], bai: ['bai', 'party'], soi: ['party'], ca: ['relax'], tuong: ['co', '1v1'] };
+  const CATS = [['all', 'Tất cả', 'star'], ['open', 'Đang mở', 'fire'], ['1v1', 'Đối kháng 1-1', 'sword'], ['party', 'Nhiều người', 'ppl'], ['co', 'Cờ', 'board'], ['bai', 'Bài', 'card'], ['relax', 'Thư giãn', 'fish']];
+  const CI = {
+    star: '<path d="M12 2l3 6.5 7 .8-5.2 4.8 1.5 7L12 17.6 5.7 21.1l1.5-7L2 9.3l7-.8z" fill="#ffcf33" stroke="#000" stroke-width="1.6" stroke-linejoin="round"/>',
+    fire: '<path d="M12 22c-5 0-8-3.4-8-7.5 0-4 3-6 4-9 1.5 2 2 3.5 2 5 1-1 2-3 2-6 4 2.5 8 6.6 8 10.5 0 4.1-3 7-8 7z" fill="#ff7a3a" stroke="#000" stroke-width="1.6"/><path d="M12 21c-2 0-3.4-1.4-3.4-3.3 0-1.8 1.4-2.8 2.2-4.2.8 1 1.2 2 1.2 2.8.6-.6 1.2-1.6 1.2-3 1.8 1.2 2.4 3 2.4 4.4 0 1.9-1.6 3.3-3.6 3.3z" fill="#ffe14d"/>',
+    sword: '<path d="M4 20L16 8M20 20L8 8" stroke="#000" stroke-width="4" stroke-linecap="round"/><path d="M4 20L16 8M20 20L8 8" stroke="#dfe5ee" stroke-width="2" stroke-linecap="round"/><path d="M16 8l3-4 1 1-4 3M8 8L5 4 4 5l4 3" fill="#ffcf33" stroke="#000" stroke-width="1.2"/>',
+    ppl: '<circle cx="8" cy="8" r="3.5" fill="#ffd0a8" stroke="#000" stroke-width="1.5"/><circle cx="16" cy="8" r="3.5" fill="#ffd0a8" stroke="#000" stroke-width="1.5"/><path d="M2 20a6 5 0 0 1 12 0zM10 20a6 5 0 0 1 12 0z" fill="#6ab6ff" stroke="#000" stroke-width="1.5"/>',
+    board: '<rect x="3" y="3" width="18" height="18" rx="2" fill="#d79a5e" stroke="#000" stroke-width="1.6"/><path d="M9 3v18M15 3v18M3 9h18M3 15h18" stroke="#5a3418" stroke-width="1.2"/><circle cx="12" cy="12" r="2.6" fill="#e8432f" stroke="#000" stroke-width="1.2"/>',
+    card: '<rect x="3" y="5" width="11" height="16" rx="2" fill="#e8432f" stroke="#000" stroke-width="1.5" transform="rotate(-12 8 13)"/><rect x="10" y="3" width="11" height="16" rx="2" fill="#1e88e5" stroke="#000" stroke-width="1.5" transform="rotate(10 15 11)"/>',
+    fish: '<path d="M3 12c3-5 10-6 14 0-4 6-11 5-14 0z" fill="#ffcf33" stroke="#000" stroke-width="1.6"/><path d="M17 12l4-4v8z" fill="#ffcf33" stroke="#000" stroke-width="1.6"/><circle cx="8" cy="11" r="1.2" fill="#000"/>',
+  };
+  const ci = (k, sz) => `<svg class="ci" width="${sz}" height="${sz}" viewBox="0 0 24 24" aria-hidden="true">${CI[k]}</svg>`;
+  const OPEN = ['caro'];
+  const inCat = (id, c) => id !== 'soi' && (c === 'all' || (c === 'open' ? OPEN.includes(id) : (CAT[id] || []).includes(c)));
+  const count = (c) => ['caro'].concat(GAMES.map((g) => g.id)).filter((id) => inCat(id, c)).length;
+  let cat = 'open', q = '';
+  const norm = (t) => String(t).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/gi, 'd').toLowerCase();
+  const shop = (g, i) => `<button type="button" class="shop locked" data-g="${g.id}" style="--c1:${g.c[0]};--c2:${g.c[1]};--c3:${g.c[2]};--tilt:${[-4, 3, -2, 4, -3, 2, -5, 3][i % 8]}deg" aria-label="${esc(g.name)}, sắp khai trương">
+      <span class="signb"><b>${esc(g.name)}</b></span><span class="awn"></span>
+      <span class="front"><span class="shutter"><span class="poster"><svg class="ico" viewBox="0 0 64 64" aria-hidden="true">${D}${ICON[g.id]}</svg><span class="stamp">SẮP MỞ</span></span><span class="plate">${g.ppl}</span></span>
+        <span class="padlock">${lockI}</span><span class="hov"><span>SẮP KHAI TRƯƠNG</span></span></span></button>`;
+  const soiTile = () => `<a class="shop tile-open d-only" href="../ma-soi/index.html" data-open="soi" style="--c1:#2c3550;--c2:#10131f;--c3:#8e9ab4;display:flex"><span class="signb"><b>Ma Sói</b></span><span class="awn"></span>
+      <span class="front" style="background:radial-gradient(90% 80% at 50% 30%,#4a5a86,#232b48 60%,#10131f)"><span class="rolled"></span><span class="neon">● MỞ · VOICE</span><svg class="ico" viewBox="0 0 64 64" width="120" height="120" aria-hidden="true">${D}${ICON.soi}</svg><span class="hov"><span>VÀO LÀNG ▸</span></span></span></a>`;
+  const caroTile = () => `<a class="shop tile-open d-only" href="../caro/index.html" data-open="caro" style="--c1:#e8432f;--c2:#a8231a;--c3:#ffb8a0;display:flex"><span class="signb"><b>Cờ Caro</b></span><span class="awn"></span>
+      <span class="front"><span class="rolled"></span><span class="neon">● MỞ</span><span id="tileBoard"></span><span class="hov"><span>VÀO CHƠI ▸</span></span></span></a>`;
+  const desk = matchMedia('(min-width:1024px)');
+  function render() {
+    const nq = norm(q.trim());
+    const list = GAMES.map((g, i) => [g, i]).filter(([g]) => g.id !== 'soi' && !OPEN.includes(g.id) && inCat(g.id, cat) && (!nq || norm(g.name).includes(nq)));
+    const showSoi = false;
+    const showCaro = inCat('caro', cat) && (!nq || norm('Cờ Caro').includes(nq));
+    $('grid').innerHTML = (desk.matches && showCaro ? caroTile() : '') + (desk.matches && showSoi ? soiTile() : '') + list.map(([g, i]) => shop(g, i)).join('') + (!list.length && !showCaro && !showSoi ? '<div class="empty">Không có trò nào khớp. Thử thể loại khác nhé!</div>' : '');
+    if ($('tileBoard')) try { $('tileBoard').appendChild(CaroBoard.thumb('b_go_do', 150)); } catch (e) { /* */ }
+    $('mOpen').hidden = !(showCaro || showSoi); $('caro').hidden = !showCaro; $('mSoi').hidden = !showSoi; $('mSoon').hidden = !list.length;
+    const cn = CATS.find((x) => x[0] === cat)[1];
+    $('secT').textContent = nq ? `Kết quả cho “${q.trim()}”` : cat === 'all' ? 'Tất cả trò chơi' : cn;
+    const nOpen = (showCaro ? 1 : 0) + (showSoi ? 1 : 0);
+    $('secN').textContent = `${list.length + nOpen} trò · ${nOpen ? nOpen + ' đang mở' : 'chưa có trò mở'}`;
+    document.querySelectorAll('[data-cat]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.cat === cat ? 'true' : 'false'));
+  }
+  const catBtn = (big) => CATS.filter(([k]) => k === 'open').map(([k, n, ic]) => `<button type="button" class="cat" data-cat="${k}" aria-pressed="false">${ci(ic, big ? 22 : 18)}${n}<i>${count(k)}</i></button>`).join('');
+  $('sideCats').innerHTML = catBtn(true); $('chips').innerHTML = catBtn(false);
+  document.addEventListener('click', (e) => { const b = e.target.closest('[data-cat]'); if (!b) return; cat = b.dataset.cat; S.tab(); render(); });
+  $('q').addEventListener('input', (e) => { q = e.target.value; render(); });
+  desk.addEventListener && desk.addEventListener('change', render);
+  $('mSoiIc').innerHTML = D + ICON.soi;
+  render();
+
+  /* banner PC */
+  try { $('heroBoard').appendChild(CaroBoard.thumb('b_rong_vang', 224)); } catch (e) { /* */ }
+  const RW = window.CaroRewards;
+  if (RW) { const wk = RW.weekOf(); $('cupN').textContent = wk.n;
+    const left = () => { const ms = Math.max(0, wk.end - Date.now()), d = Math.floor(ms / 864e5), h = Math.floor(ms / 36e5) % 24, m = Math.floor(ms / 6e4) % 60; $('cupLeft').textContent = d ? `còn ${d} ngày ${h} giờ` : `còn ${h} giờ ${m} phút`; };
+    left(); setInterval(left, 30000); }
+  $('minis').innerHTML = ['oan', 'ngua', 'loto', 'typhu', 'bai'].map((id) => `<svg viewBox="0 0 64 64" aria-hidden="true">${D}${ICON[id]}</svg>`).join('');
+  try { const p = JSON.parse(localStorage.getItem('caro.profile.1') || 'null'); $('wallet').innerHTML = `<span title="Tiền thưởng tiệm (Ví Caro)"><svg width="20" height="15" viewBox="0 0 16 12" aria-hidden="true" shape-rendering="crispEdges"><path fill="#16504a" d="M1 1h14v3h-1v4h1v3H1V8h1V4H1z"/><path fill="#7fe0d0" d="M2 2h12v2h-1v4h1v2H2V8h1V4H2z"/><path fill="#16504a" d="M5 2h1v8H5z" opacity=".45"/><path fill="#ffe066" d="M8 4h4v4H8z"/></svg>${((p && p.coupons) || 0).toLocaleString('vi-VN')}đ</span><span title="Xu Caro"><svg width="20" height="20" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="13" fill="#ffcf33" stroke="#2a1c1c" stroke-width="1.6"/><path d="M12 12l8 8M20 12l-8 8" stroke="#7a4a00" stroke-width="2.6" stroke-linecap="round"/></svg>${((p && p.xu) || 0).toLocaleString('vi-VN')}</span>`; } catch (e) { /* */ }
+  const TK = ['Cờ Caro đã khai trương — vào bàn xếp hạng ngay', `Cúp Tuần ${RW ? RW.weekOf().n : ''} chốt Chủ nhật 21:00, Top 1 nhận 50.000đ tiền thưởng tiệm`, 'Mùa ELO 1 kết thúc 24:00 Chủ nhật 22/11', 'Ma Sói đã mở — chơi cùng người thật, chat chữ + voice, leo bảng Điểm Sói', '7 trò mới sắp khai trương: Ô Ăn Quan, Cá Ngựa, Lô Tô, Tỷ Phú, Bài Đổi Màu, Câu Cá, Cờ Tướng', 'Chơi trong lúc tiệm vẫn bán hàng — khách vẫn vào mua trái cây'];
+  $('tick').innerHTML = TK.map(esc).join('<em>★</em>');
+
+  /* dây đèn bóng + lồng đèn + thành phố xa */
+  const cols = ['#ffe14d', '#ff7a5a', '#7bd88a', '#6ab6ff', '#ff9ad5'];
+  let L = '<path d="M0 6 Q100 46 200 6 Q300 46 400 6" fill="none" stroke="#1a1020" stroke-width="2"/>';
+  for (let i = 0; i <= 24; i++) { const x = i * 400 / 24, u = (x % 200) / 200, y = 6 + 40 * u * (1 - u) * 2;
+    L += `<g class="bulb"><rect x="${x - 2}" y="${y}" width="4" height="3" fill="#1a1020"/><ellipse cx="${x}" cy="${y + 7}" rx="3.6" ry="4.6" fill="${cols[i % 5]}" stroke="#1a1020" stroke-width="1.2"/><circle cx="${x}" cy="${y + 7}" r="8" fill="${cols[i % 5]}" opacity=".18"/></g>`; }
+  $('lights').innerHTML = L; $('lights2').innerHTML = L;
+  const lan = '<svg width="30" height="52" viewBox="0 0 30 52" aria-hidden="true"><path d="M15 0v6" stroke="#1a1020" stroke-width="2"/><rect x="9" y="5" width="12" height="4" fill="#ffcf33" stroke="#1a1020" stroke-width="1.6"/><ellipse cx="15" cy="22" rx="13" ry="14" fill="#e8432f" stroke="#1a1020" stroke-width="2"/><path d="M15 8v28M7 11c-3 7-3 15 0 22M23 11c3 7 3 15 0 22" stroke="#a8231a" stroke-width="1.4" fill="none"/><ellipse cx="10" cy="17" rx="3" ry="5" fill="#ff9a7a" opacity=".8"/><rect x="9" y="35" width="12" height="4" fill="#ffcf33" stroke="#1a1020" stroke-width="1.6"/><path d="M12 39v11M15 39v13M18 39v11" stroke="#ffcf33" stroke-width="1.6"/></svg>';
+  $('lan1').innerHTML = lan; $('lan2').innerHTML = lan;
+  let C = ''; let x = 0, k = 7;
+  while (x < 400) { k = (k * 1103515245 + 12345) & 0x7fffffff; const w = 18 + (k % 26), h = 40 + ((k >> 8) % 80); C += `<rect x="${x}" y="${150 - h}" width="${w}" height="${h}" fill="#1c1436"/>`;
+    for (let wy = 150 - h + 6; wy < 146; wy += 9) for (let wx = x + 4; wx < x + w - 4; wx += 7) { k = (k * 1103515245 + 12345) & 0x7fffffff; if (k % 5 === 0) C += `<rect x="${wx}" y="${wy}" width="3" height="4" fill="${k % 3 ? '#ffd27a' : '#8fd0ff'}" opacity=".75"/>`; }
+    x += w + 2; }
+  $('city').innerHTML = C;
+
+  /* bàn cờ trong gian Caro */
+  try { if (window.CaroBoard && CaroBoard.thumb) $('caroBoard').appendChild(CaroBoard.thumb('b_go_do', 160)); } catch (e) { /* */ }
+  $('caroCup').innerHTML = `<svg width="48" height="48" viewBox="0 0 64 64" aria-hidden="true">${D}<path d="M18 10h28v12a14 14 0 0 1-28 0z" fill="url(#gG)" ${O}/><path d="M18 14H10a8 8 0 0 0 9 12M46 14h8a8 8 0 0 1-9 12" fill="none" stroke="#2a1c1c" stroke-width="2.4"/><rect x="28" y="35" width="8" height="9" fill="#e0a000" ${O}/><rect x="20" y="44" width="24" height="10" rx="2" fill="url(#gG)" ${O}/><path d="M23 14h5v8" stroke="#fff8c0" stroke-width="2.4" fill="none" stroke-linecap="round"/></svg>`;
+
+  /* âm thanh */
+  const setSnd = () => $('snd').setAttribute('aria-pressed', S.settings().music ? 'true' : 'false');
+  setSnd(); S.music('lobby');
+  $('snd').onclick = () => { const st = S.settings(); S.set({ music: !st.music, sound: !st.music }); setSnd(); S.click(); };
+
+  let tt = 0;
+  function toast(t) { document.querySelectorAll('.toast').forEach((x) => x.remove()); const el = document.createElement('div'); el.className = 'toast'; el.setAttribute('role', 'status'); el.textContent = t; document.body.appendChild(el); clearTimeout(tt); tt = setTimeout(() => el.remove(), 2200); }
+  document.addEventListener('click', (e) => { const b = e.target.closest('.shop.locked'); if (!b) return; const g = GAMES.find((x) => x.id === b.dataset.g); S.deny(); b.classList.remove('rattle'); void b.offsetWidth; b.classList.add('rattle'); toast(`${g.name} sắp khai trương, chờ thông báo trong game nhé!`); });
+  document.addEventListener('click', (e) => { if (e.target.closest('#caro,[data-open]')) S.open(); });
+
+  function setMe(name) { if (name) $('meName').textContent = name; }
+  try { const p = JSON.parse(localStorage.getItem('caro.profile.1') || 'null'); if (p && p.linked) setMe(p.name); } catch (e) { /* */ }
+  addEventListener('message', (e) => { const m = e.data; if (m && m.src === 'netco-host' && m.type === 'identity' && e.source === parent) setMe(m.name); });
+  if (S.embedded) S.tell('who');
+})();
+</script>
+</body>
+</html>

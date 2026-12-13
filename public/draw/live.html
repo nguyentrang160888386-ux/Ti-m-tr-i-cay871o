@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Đuổi Hình Bắt Chữ</title>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Be+Vietnam+Pro:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="live-v2.css">
+</head>
+<body>
+<div class="frame" id="frame">
+  <div class="shop"></div>
+
+  <!-- SẢNH -->
+  <section class="scr on" id="lobby" aria-label="Sảnh chờ">
+    <div class="winbtns"><button class="wb" data-act="snd" aria-pressed="true" aria-label="Bật/tắt âm thanh">🔊</button><button class="wb" data-act="min" aria-label="Thu nhỏ">–</button></div>
+    <div class="lobWrap">
+      <div class="logo">
+        <div class="big">🎨</div>
+        <div class="t1">ĐUỔI HÌNH<br>BẮT CHỮ</div>
+        <div class="t2">Đấu Trường Cú Lừa</div>
+        <div class="t3">Nhìn vậy mà không phải vậy!</div>
+      </div>
+      <div class="dark lobCd"><small id="lobLbl">Vào trận sau</small><div class="cd" id="lobCd">--:--</div><div class="join" id="joinInfo">Đang kết nối…</div></div>
+    </div>
+    <div class="lobWrap r">
+      <div class="rules3" aria-label="Cách chơi">
+        <div><i>1</i><span>Nhìn <b>nét vẽ</b> và đoán xem bức ảnh là <b>gì</b>.</span></div>
+        <div><i>2</i><span>Chọn đáp án rồi bấm <b>CHỐT</b> (một lần). Chốt sớm đúng được nhiều điểm, <b>sai bị trừ nặng</b>.</span></div>
+        <div><i>3</i><span>Đúng liên tiếp có <b>combo</b>. Mỗi trận có 1 lần <b>🔍 Soi toàn cảnh</b>: thưởng ×½ nhưng sai không bị trừ.</span></div>
+      </div>
+      <div class="crowd" id="crowd" aria-hidden="true"></div>
+    </div>
+  </section>
+
+  <!-- ĐẾM NGƯỢC CUỐI / ĐANG VÀO TRẬN -->
+  <section class="scr" id="wait" aria-label="Chuẩn bị vào trận">
+    <div class="winbtns"><button class="wb" data-act="min" aria-label="Thu nhỏ">–</button></div>
+    <div class="logo"><div class="t1" style="font-size:32px" id="waitT">VÀO TRẬN SAU</div></div>
+    <div class="cd huge" id="cd">5</div>
+    <div class="join" id="wjoin"></div>
+    <div class="crowd" id="wcrowd" aria-hidden="true"></div>
+  </section>
+
+  <!-- MÀN CHƠI -->
+  <section class="scr" id="game" aria-label="Màn chơi">
+    <div class="gTop">
+      <div class="hdr">
+        <span class="chip" id="qn">Câu 01/20</span>
+        <span class="live" role="img" aria-label="Trực tiếp"></span><span class="combo" id="combo" hidden></span>
+        <span class="sp"></span>
+        <div class="scoreBox"><small>Xếp hạng</small><b id="rk">#–</b></div>
+        <div class="scoreBox"><small>Điểm</small><b id="sc">0</b></div>
+        <span class="tm" id="tm" aria-label="Thời gian còn lại">22</span>
+        <div class="winbtns"><button class="wb" data-act="min" aria-label="Thu nhỏ">–</button></div>
+      </div>
+      <div class="tbar" id="tbar" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+      <div class="ptsRow"><span id="stLbl">Giai đoạn 1/4</span><span class="pts" id="pts">Sắp bắt đầu…</span></div>
+    </div>
+    <div class="gMain">
+      <div class="mcrow"><div class="mc" aria-hidden="true"><svg viewBox="0 0 16 16" shape-rendering="crispEdges" role="presentation"><rect x="2" y="1" width="2" height="1" fill="#1b3b28"/><rect x="12" y="1" width="2" height="1" fill="#1b3b28"/><rect x="1" y="2" width="1" height="8" fill="#1b3b28"/><rect x="4" y="2" width="1" height="1" fill="#1b3b28"/><rect x="11" y="2" width="1" height="1" fill="#1b3b28"/><rect x="14" y="2" width="1" height="8" fill="#1b3b28"/><rect x="4" y="3" width="8" height="1" fill="#1b3b28"/><rect x="2" y="2" width="2" height="1" fill="#ff9f43"/><rect x="12" y="2" width="2" height="1" fill="#ff9f43"/><rect x="2" y="3" width="1" height="1" fill="#ff9f43"/><rect x="3" y="3" width="1" height="1" fill="#ff8fa3"/><rect x="12" y="3" width="1" height="1" fill="#ff8fa3"/><rect x="13" y="3" width="1" height="1" fill="#ff9f43"/><rect x="2" y="4" width="12" height="6" fill="#ffd080"/><rect x="7" y="4" width="2" height="2" fill="#e67e22"/><rect x="4" y="6" width="2" height="2" fill="#1b3b28"/><rect x="10" y="6" width="2" height="2" fill="#1b3b28"/><rect x="4" y="6" width="1" height="1" fill="#ffffff"/><rect x="10" y="6" width="1" height="1" fill="#ffffff"/><rect x="5" y="8" width="6" height="3" fill="#fff5dc"/><rect x="2" y="8" width="2" height="1" fill="#ff8fa3"/><rect x="12" y="8" width="2" height="1" fill="#ff8fa3"/><rect x="7" y="8" width="2" height="1" fill="#ff5d73"/><rect x="6" y="9" width="1" height="1" fill="#1b3b28"/><rect x="9" y="9" width="1" height="1" fill="#1b3b28"/><rect x="7" y="10" width="2" height="1" fill="#1b3b28"/><rect x="2" y="10" width="1" height="1" fill="#1b3b28"/><rect x="13" y="10" width="1" height="1" fill="#1b3b28"/><rect x="3" y="11" width="10" height="1" fill="#1b3b28"/><rect x="3" y="12" width="1" height="1" fill="#1b3b28"/><rect x="12" y="12" width="1" height="1" fill="#1b3b28"/><rect x="4" y="12" width="8" height="1" fill="#52b788"/><rect x="7" y="12" width="2" height="1" fill="#ffd43b"/><rect x="4" y="13" width="3" height="1" fill="#1b3b28"/><rect x="9" y="13" width="3" height="1" fill="#1b3b28"/><rect x="7" y="13" width="2" height="1" fill="#f59f00"/><rect x="6" y="14" width="4" height="1" fill="#1b3b28"/><rect x="14" y="6" width="2" height="3" fill="#2d6a4f"/><rect x="14" y="7" width="1" height="1" fill="#74c69d"/><rect x="13" y="9" width="2" height="1" fill="#2d6a4f"/><rect x="11" y="10" width="2" height="1" fill="#2d6a4f"/><rect x="9" y="10" width="2" height="1" fill="#40c057"/></svg></div><div class="say" id="say" role="status" aria-live="polite">Chào mừng đến Đấu Trường Cú Lừa!</div></div>
+      <div class="prompt" id="prompt">Đây là gì?</div>
+      <div class="board" id="board">
+        <div class="stg" id="stg" aria-hidden="true"><i>1</i><i>2</i><i>3</i><i>4</i></div>
+        <div class="qq" id="qq" aria-hidden="true">???</div>
+        <svg id="art" class="art" viewBox="0 0 240 160" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Hình đang được vẽ"></svg>
+        <div class="prepOv" id="prepOv"><div><span id="prepQ">Câu 1/20</span><b>CHUẨN BỊ</b><i id="prepN">3</i></div></div>
+        <div class="fooled" id="fooled"><b>CẢ PHÒNG VỪA BỊ LỪA!</b><small><span id="fooledN"></span></small></div>
+        <div class="cue" id="cue"></div><div class="stamp" id="stamp"></div>
+      </div>
+      <div class="emojis" id="emojis" role="group" aria-label="Thả cảm xúc cho cả phòng" hidden style="display:none">
+        <button class="emo" data-e="0" aria-label="Thả 😂" disabled><span class="g">😂</span><small>0</small></button>
+        <button class="emo" data-e="1" aria-label="Thả 😭" disabled><span class="g">😭</span><small>0</small></button>
+        <button class="emo" data-e="2" aria-label="Thả 🤡" disabled><span class="g">🤡</span><small>0</small></button>
+        <button class="emo" data-e="3" aria-label="Thả 💀" disabled><span class="g">💀</span><small>0</small></button>
+        <button class="emo" data-e="4" aria-label="Thả 👏" disabled><span class="g">👏</span><small>0</small></button>
+      </div>
+    </div>
+    <div class="gSide">
+      <div class="dark stats empty" id="stats"></div>
+      <div class="answers" id="answers"></div>
+      <div class="lockrow"><button class="btn btn-yellow big" id="lock" disabled>CHUẨN BỊ…</button><button class="btn btn-gray" id="lens" disabled aria-label="Soi toàn cảnh, mỗi trận một lần, thưởng câu đó giảm một nửa, sai không bị trừ">🔍<small>an toàn</small></button></div>
+    </div>
+    <div class="fx" id="fx"></div>
+  </section>
+
+  <!-- TỔNG KẾT -->
+  <section class="scr" id="end" aria-label="Kết quả">
+    <div class="endTop">
+      <div class="endhero"><div class="t1" id="endT">KẾT QUẢ TRẬN</div><div class="t2" id="endS"></div></div>
+      <div class="winbtns"><button class="wb" data-act="snd" aria-pressed="true" aria-label="Bật/tắt âm thanh">🔊</button><button class="wb" data-act="min" aria-label="Thu nhỏ">–</button><button class="wb" data-act="close" aria-label="Đóng">✕</button></div>
+    </div>
+    <div class="endCols">
+      <div class="endL">
+        <div class="podium" id="podium"></div>
+        <div class="dark mine" id="mine"></div>
+        <div class="titles" id="titles"></div>
+      </div>
+      <div class="endR">
+        <div id="trapCard"></div>
+        <div class="rvHead">Xem lại từng cú lừa</div><div id="review"></div>
+      </div>
+    </div>
+    <div class="endbtns"><button class="btn btn-yellow big" id="share">📋 Chia sẻ kết quả</button><button class="btn btn-gray big" data-act="close" id="closeBtn">Đóng</button></div>
+  </section>
+
+  <!-- THÔNG BÁO CHẶN (thiết bị khác / sự kiện đã xong) -->
+  <section class="scr" id="msg" aria-label="Thông báo">
+    <div class="logo"><div class="big">🎨</div></div>
+    <div class="t1" id="msgT"></div>
+    <div class="t2" id="msgS"></div>
+    <button class="btn btn-gray" data-act="close" id="msgBtn">Đóng</button>
+  </section>
+
+  <div class="netbar" id="netbar" role="status" hidden>Đang nối lại…</div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+</div>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><linearGradient id="gGr" x1="0" y1="0" x2="0.35" y2="1"><stop offset="0" stop-color="#c4d2e0"/><stop offset="1" stop-color="#7d92a8"/></linearGradient><linearGradient id="gSt" x1="0" y1="0" x2="0.35" y2="1"><stop offset="0" stop-color="#d7dee6"/><stop offset="1" stop-color="#8896a6"/></linearGradient><linearGradient id="gBl" x1="0" y1="0" x2="0.35" y2="1"><stop offset="0" stop-color="#7cc4ff"/><stop offset="1" stop-color="#2f86d6"/></linearGradient><linearGradient id="gYe" x1="0" y1="0" x2="0.35" y2="1"><stop offset="0" stop-color="#ffe27a"/><stop offset="1" stop-color="#ffb81c"/></linearGradient><linearGradient id="gOr" x1="0" y1="0" x2="0.35" y2="1"><stop offset="0" stop-color="#ffbf70"/><stop offset="1" stop-color="#f08a1c"/></linearGradient><linearGradient id="gPk" x1="0" y1="0" x2="0.35" y2="1"><stop offset="0" stop-color="#ffc2d4"/><stop offset="1" stop-color="#f0709c"/></linearGradient><linearGradient id="gGn" x1="0" y1="0" x2="0.35" y2="1"><stop offset="0" stop-color="#98e07a"/><stop offset="1" stop-color="#3fa14a"/></linearGradient><linearGradient id="gBr" x1="0" y1="0" x2="0.35" y2="1"><stop offset="0" stop-color="#b98458"/><stop offset="1" stop-color="#704526"/></linearGradient><linearGradient id="gCr" x1="0" y1="0" x2="0.35" y2="1"><stop offset="0" stop-color="#fff4da"/><stop offset="1" stop-color="#f1d9a8"/></linearGradient><linearGradient id="gWh" x1="0" y1="0" x2="0.35" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#dde5ee"/></linearGradient><linearGradient id="gRd" x1="0" y1="0" x2="0.35" y2="1"><stop offset="0" stop-color="#ff8a80"/><stop offset="1" stop-color="#d63330"/></linearGradient><linearGradient id="gWf" x1="0" y1="0" x2="0.35" y2="1"><stop offset="0" stop-color="#f6cf80"/><stop offset="1" stop-color="#d99a40"/></linearGradient><linearGradient id="gSk" x1="0" y1="0" x2="0.35" y2="1"><stop offset="0" stop-color="#e8c796"/><stop offset="1" stop-color="#c79a62"/></linearGradient><linearGradient id="gDk" x1="0" y1="0" x2="0.35" y2="1"><stop offset="0" stop-color="#5a5a70"/><stop offset="1" stop-color="#2c2c3a"/></linearGradient><linearGradient id="gPu" x1="0" y1="0" x2="0.35" y2="1"><stop offset="0" stop-color="#c79bff"/><stop offset="1" stop-color="#8346c9"/></linearGradient><linearGradient id="gWd" x1="0" y1="0" x2="0.35" y2="1"><stop offset="0" stop-color="#d9a066"/><stop offset="1" stop-color="#a86d33"/></linearGradient></defs></svg>
+<script src="live-bridge.js?v=2"></script>
+<script src="live-v2.js?v=3"></script>
+</body>
+</html>

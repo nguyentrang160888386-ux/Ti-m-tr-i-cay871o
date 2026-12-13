@@ -1,0 +1,110 @@
+{
+  "entities": {
+    "Account": {
+      "title": "Account",
+      "description": "Dedicated document for each Google account storing that account's fruit shop save data.",
+      "type": "object",
+      "properties": {
+        "ownerUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the account owner.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "fingerprint": {
+          "type": "string",
+          "description": "Unique birth fingerprint of the shop save (fp_seed_createdAt_owner).",
+          "minLength": 3,
+          "maxLength": 120,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "shopName": {
+          "type": "string",
+          "description": "Name of the fruit shop.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "day": {
+          "type": "integer",
+          "description": "Current in-game day number."
+        },
+        "money": {
+          "type": "integer",
+          "description": "Current shop money in VND."
+        },
+        "level": {
+          "type": "integer",
+          "description": "Current shop level."
+        },
+        "saveCode": {
+          "type": "string",
+          "description": "Encoded TTC2 save payload.",
+          "minLength": 10,
+          "maxLength": 900000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the account document was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the account document was last updated."
+        }
+      },
+      "required": [
+        "ownerUid",
+        "fingerprint",
+        "shopName",
+        "day",
+        "money",
+        "level",
+        "saveCode",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LeaderboardGlobal": {
+      "title": "LeaderboardGlobal",
+      "description": "Single aggregated document containing all players' leaderboard data.",
+      "type": "object",
+      "properties": {
+        "entries": {
+          "type": "array",
+          "description": "Aggregated list of player leaderboard records (uid, shopName, money, fingerprint, updatedAt)."
+        },
+        "updatedBy": {
+          "type": "string",
+          "description": "UID of the authenticated user who last updated their entry.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the leaderboard document was last updated."
+        }
+      },
+      "required": [
+        "entries",
+        "updatedBy",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/accounts/{userId}": {
+      "schema": {
+        "$ref": "#/entities/Account"
+      },
+      "description": "One dedicated document per Google account storing that player's shop data."
+    },
+    "/leaderboards/{boardId}": {
+      "schema": {
+        "$ref": "#/entities/LeaderboardGlobal"
+      },
+      "description": "Single aggregated document (/leaderboards/global) storing all leaderboard entries."
+    }
+  }
+}

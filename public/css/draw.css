@@ -1,0 +1,49 @@
+/* Đuổi Hình Bắt Chữ - launcher (mọi lớp bắt đầu bằng dq-). Giao diện trong trận nằm trong draw/live.css. */
+.dq-root{--dq-ink:#1b3b28;--dq-ink2:#356348;--dq-muted:#4f7a60;--dq-paper:#eefaf0;
+--dq-font:'Be Vietnam Pro',system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;--dq-disp:'Baloo 2','Be Vietnam Pro',system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif}
+.dq-root *,.dq-root *::before,.dq-root *::after{box-sizing:border-box}
+.dq-root button{font-family:var(--dq-font);cursor:pointer;color:inherit;touch-action:manipulation;margin:0}
+.dq-root button:focus-visible{outline:3px solid #40916c;outline-offset:2px}
+.dq-chip{position:fixed;top:calc(env(safe-area-inset-top,0px) + 4px);left:8px;z-index:8000;display:none;
+ border:2px solid #1b3b28;background:linear-gradient(#c7f0d2,#8cd9a4);color:#1b3b28;border-radius:9px;padding:2px 9px;
+ box-shadow:0 2px 0 #1b3b28;font:800 12.5px var(--dq-disp);line-height:1.5;white-space:nowrap;max-width:60vw;user-select:none;-webkit-user-select:none}
+.dq-chip.on{display:inline-flex;align-items:center;gap:4px}
+.dq-chip.is-dock{z-index:8600;border-radius:14px 0 0 14px;border-right:0;padding:3px 5px 3px 8px;opacity:.92;box-shadow:-2px 2px 8px rgba(27,59,40,.24),0 2px 0 #1b3b28;font-size:12px;touch-action:none;transition:opacity .15s ease}
+.dq-chip.is-dock.is-live{opacity:1;box-shadow:-2px 2px 10px rgba(47,128,52,.42),0 2px 0 #1b3b28}
+.dq-chip.is-dock.is-collapsed{padding:3px 6px 3px 6px;opacity:.82;gap:2px}
+.dq-chip.is-dock.is-dragging{opacity:1;transition:none}
+.dq-chip .dq-dock-lbl{display:inline-flex;align-items:center;gap:4px;font-variant-numeric:tabular-nums}
+.dq-chip .dq-dock-dot{width:6px;height:6px;border-radius:50%;background:#e03131;box-shadow:0 0 0 2px rgba(255,255,255,.85);flex:none}
+.dq-chip .dq-dock-tog{display:inline-flex;align-items:center;justify-content:center;width:18px;height:20px;margin-left:2px;border-radius:6px;background:rgba(27,59,40,.14);font:800 13px/1 var(--dq-font);color:#1b3b28;flex:none}
+.dq-chip.is-collapsed .dq-dock-tog{margin-left:0;margin-right:1px;width:14px;background:transparent}
+.dq-live-toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 10px);transform:translateX(-50%);z-index:9600;pointer-events:none;background:linear-gradient(#5cc261,#2f8034);color:#fff;border:2px solid #fff8dc;border-radius:999px;padding:6px 14px;font:800 12.5px/1.25 var(--dq-font);box-shadow:0 4px 14px rgba(27,59,40,.35);white-space:nowrap;max-width:92vw;overflow:hidden;text-overflow:ellipsis;animation:dq-toastin .25s ease-out}
+@keyframes dq-toastin{from{transform:translate(-50%,-12px);opacity:0}}
+.dq-btn{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:6px;--edge:#2f8034;--lip:#276b2c;
+ border:1.5px solid var(--edge);border-radius:12px;box-shadow:0 3px 0 var(--lip),0 4px 10px rgba(27,59,40,.16),inset 0 1px 0 rgba(255,255,255,.32);
+ padding:7px 14px;font:800 15px/1.15 var(--dq-disp);color:#fff;text-shadow:0 1px 0 rgba(0,0,0,.28);background:linear-gradient(#5cc261,#3d9a42);transition:transform .06s,box-shadow .06s,filter .15s}
+.dq-btn:hover{filter:brightness(1.07)}
+.dq-btn:active{transform:translateY(2px) scale(.98);box-shadow:0 1px 0 var(--lip),inset 0 1px 0 rgba(255,255,255,.25)}
+.dq-btn:disabled{cursor:not-allowed;filter:grayscale(.6) brightness(.85)}
+.dq-yellow{background:linear-gradient(#ffe066,#ffbf1a);color:var(--dq-ink);text-shadow:none;--edge:#cf9800;--lip:#b07f00}
+.dq-gray{background:linear-gradient(#a8a8b3,#7c7c88);--edge:#62626e;--lip:#50505a}
+.dq-remind{position:fixed;z-index:8900;display:none;width:min(344px,calc(100% - 20px));padding:12px 14px;left:10px;bottom:calc(env(safe-area-inset-bottom,0px) + 84px);
+ font-family:var(--dq-font);background:linear-gradient(180deg,#f2fbf4 0%,#dcf4e2 100%);border:2px solid var(--dq-ink);border-radius:12px;box-shadow:0 3px 0 var(--dq-ink);color:var(--dq-ink)}
+.dq-remind.dq-above{bottom:calc(env(safe-area-inset-bottom,0px) + 274px)}
+.dq-remind.on{display:block;animation:dq-slidein .3s ease-out}
+.dq-rh{display:flex;align-items:center;gap:10px}
+.dq-ic{width:42px;height:42px;border-radius:12px;background:linear-gradient(#d8f3dc,#95d5b2);border:2px solid var(--dq-ink);box-shadow:0 2px 0 var(--dq-ink);display:grid;place-items:center;font-size:24px;flex:none}
+.dq-nm{font:800 18px var(--dq-disp)}
+.dq-sub{font-size:12.5px;color:var(--dq-muted)}
+.dq-tick{margin-left:auto;font:800 20px var(--dq-disp);color:#b3261e;text-align:right;line-height:1;white-space:nowrap;font-variant-numeric:tabular-nums}
+.dq-tick small{display:block;font:600 10px var(--dq-font);color:var(--dq-muted)}
+.dq-remind p{margin:8px 0;font-size:13px;color:var(--dq-ink2)}
+.dq-err{color:#b3261e;font-weight:700;font-size:13px;margin-bottom:6px}
+.dq-rb{display:flex;gap:8px}.dq-rb .dq-btn{flex:1}
+@keyframes dq-slidein{from{transform:translateY(24px);opacity:0}}
+@media (orientation:landscape){.dq-remind{left:auto;right:10px;bottom:auto;top:calc(env(safe-area-inset-top,0px) + 40px)}.dq-remind.dq-above{top:calc(env(safe-area-inset-top,0px) + 230px);bottom:auto}}
+.dq-ev{position:fixed;inset:0;z-index:9000;display:none;background:#b7e4c7}
+.dq-ev.on{display:block}
+.dq-frame{position:absolute;inset:0;width:100%;height:100%;border:0;background:#b7e4c7}
+.dq-lock,.dq-lock body{overflow:hidden}
+@media (prefers-reduced-motion:reduce){.dq-remind.on{animation:none}}
+

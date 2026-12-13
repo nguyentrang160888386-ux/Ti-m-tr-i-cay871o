@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Đua Thú Vui Nhộn</title>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Be+Vietnam+Pro:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="live.css">
+</head>
+<body>
+<div class="app" id="app">
+  <header class="hdr">
+    <div class="hdr-l">
+      <div class="logo" aria-hidden="true">🏁</div>
+      <div class="ttl"><b id="h-theme">Đua Thú Vui Nhộn</b><small id="h-round">Tiệm Trái Cây Cup · 20:00</small></div>
+    </div>
+    <div class="hdr-r">
+      <div class="clock" id="h-clock"><span id="h-phase">SẢNH</span><b id="h-time">--:--</b></div>
+      <div class="viewers" title="Đang xem"><span aria-hidden="true">👥</span><b id="h-count">0</b></div>
+      <button class="wb" id="b-music" type="button" aria-label="Nhạc nền">🎵</button><button class="wb" id="b-sound" type="button" aria-label="Âm thanh">🔊</button>
+      <button class="wb" id="b-min" type="button" aria-label="Thu nhỏ">—</button>
+    </div>
+  </header>
+  <div class="colL">
+    <section class="stage" id="stage">
+      <canvas id="cv" aria-label="Trường đua"></canvas>
+      <div class="ranks" id="ranks" aria-hidden="true"></div>
+      <div class="trk" id="trk" hidden aria-hidden="true">
+        <div class="trk-bar"><div class="trk-fill" id="trk-fill"></div><div class="trk-ic" id="trk-ic"></div><div class="trk-chips" id="trk-chips"></div><span class="trk-s">🏁</span><span class="trk-f">🏆</span></div>
+        <div class="trk-info" id="trk-info"></div>
+      </div>
+      <div class="banner" id="banner" hidden></div>
+      <div class="flash" id="flash" hidden></div>
+      <div class="camctl" id="camctl" role="group" aria-label="Camera"><button type="button" data-cm="auto" class="on" aria-label="Camera tự động">🎬</button><button type="button" data-cm="lead" aria-label="Bám con dẫn đầu">👑</button><button type="button" data-cm="mine" aria-label="Bám vé của bạn">⭐</button><button type="button" data-cm="all" aria-label="Toàn cảnh">🗺️</button></div>
+      <div class="comm" id="comm" aria-live="polite"><span class="mc" aria-hidden="true">🎙️</span><span id="comm-t">Chào mừng tới trường đua Tiệm Trái Cây!</span></div>
+    </section>
+    <div class="chatdock" id="chatdock"></div>
+  </div>
+  <div class="colR">
+    <div class="tickets" id="tickets" aria-label="Vé của bạn"></div>
+    <nav class="tabs" id="tabs" role="tablist" aria-label="Bảng điều khiển">
+      <button type="button" role="tab" data-tab="bet">🎫<span>Đặt vé</span></button>
+      <button type="button" role="tab" data-tab="cheer">📣<span>Cổ vũ</span></button>
+      <button type="button" role="tab" data-tab="res">🏆<span>Kết quả</span></button>
+      <button type="button" role="tab" data-tab="chat" class="tab-chat">💬<span>Chat</span><i class="badge" id="unread" hidden></i></button>
+      <button type="button" role="tab" data-tab="info">🏅<span>Vinh danh</span></button>
+    </nav>
+    <div class="panels">
+      <section class="panel" id="p-bet" data-tab="bet" role="tabpanel">
+        <div class="bet-head">Chọn <b>3 con</b> · thưởng tới <b>top 5</b> · về Nhất ăn nhiều nhất</div>
+        <div class="bet-sub" id="bet-sub"></div>
+        <div class="racers" id="racers"></div>
+      </section>
+      <section class="panel" id="p-race" data-tab="cheer" role="tabpanel">
+        <div class="emos" id="emos"></div>
+        <div class="hint">Bấm liên tục để cổ vũ — cả trường đua thấy tim bay 💗</div>
+        <div class="cheers" id="cheers"></div>
+      </section>
+      <section class="panel" id="p-result" data-tab="res" role="tabpanel">
+        <div class="ph"><b id="res-title">Kết quả</b><span class="sub" id="res-sub"></span></div>
+        <div class="podium" id="podium"></div>
+        <div class="winners" id="winners"></div>
+      </section>
+      <section class="panel chatp" id="p-chat" data-tab="chat" role="tabpanel">
+        <div class="chat-log" id="chat-log" aria-live="polite"></div>
+        <form class="chat-in" id="chat-form" autocomplete="off">
+          <input id="chat-x" maxlength="80" placeholder="Chat cổ vũ…" aria-label="Tin nhắn" enterkeyhint="send">
+          <button class="btn btn-yellow" type="submit">Gửi</button>
+        </form>
+      </section>
+      <section class="panel" id="p-lobby" data-tab="info" role="tabpanel">
+        <div class="lobby" id="lobby"></div>
+      </section>
+    </div>
+  </div>
+  <div class="sheet" id="sheet" hidden role="dialog" aria-modal="true" aria-labelledby="sh-t">
+    <div class="sheet-box">
+      <div class="sh-t" id="sh-t">Chốt vé cược?</div>
+      <div class="sh-ticket" id="sh-ticket"></div>
+      <p class="sh-note">Mỗi đợt chọn 3 con. Thưởng tới top 5, hạng 6–10 vẫn được 60 an ủi; <b>cả 3 con vào top 3 = XIÊN 3</b>, jackpot 4.000–12.000 <i class="cpi"></i>. <b>Chốt rồi không đổi.</b></p>
+      <div class="sh-b"><button class="btn btn-gray" type="button" id="sh-no">Thôi</button><button class="btn btn-yellow" type="button" id="sh-ok">CHỐT VÉ</button></div>
+    </div>
+  </div>
+  <div class="toast" id="toast" hidden role="status"></div>
+</div>
+<script src="live-bridge.js?v=2"></script>
+<script type="module" src="live.js?v=5"></script>
+</body>
+</html>

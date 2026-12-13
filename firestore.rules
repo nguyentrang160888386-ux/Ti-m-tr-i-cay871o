@@ -1,0 +1,143 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 1: Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Global Primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn();
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    // Validation Blueprint: Account (1 dedicated document per account)
+    function isValidAccount(data, userId) {
+      return data.keys().hasAll([
+          'ownerUid',
+          'fingerprint',
+          'shopName',
+          'day',
+          'money',
+          'level',
+          'saveCode',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerUid',
+          'fingerprint',
+          'shopName',
+          'day',
+          'money',
+          'level',
+          'saveCode',
+          'revision',
+          'savedAt',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.ownerUid is string &&
+        data.ownerUid.size() >= 1 &&
+        data.ownerUid.size() <= 128 &&
+        data.ownerUid == request.auth.uid &&
+        data.ownerUid == userId &&
+        data.fingerprint is string &&
+        data.fingerprint.size() >= 3 &&
+        data.fingerprint.size() <= 120 &&
+        data.fingerprint.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.shopName is string &&
+        data.shopName.size() >= 1 &&
+        data.shopName.size() <= 80 &&
+        data.day is number &&
+        data.day >= 1 &&
+        data.day <= 100000 &&
+        data.money is number &&
+        data.money >= -1000000000 &&
+        data.money <= 1000000000000 &&
+        data.level is number &&
+        data.level >= 1 &&
+        data.level <= 1000 &&
+        data.saveCode is string &&
+        data.saveCode.size() >= 10 &&
+        data.saveCode.size() <= 900000 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: LeaderboardGlobal (shared document for leaderboard entries)
+    function isValidLeaderboardGlobal(data) {
+      return data.keys().hasAll([
+          'entries',
+          'updatedBy',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'entries',
+          'updatedBy',
+          'updatedAt'
+        ]) &&
+        data.entries is list &&
+        data.entries.size() <= 2000 &&
+        (data.entries.size() == 0 || data.entries[0] is map) &&
+        data.updatedBy is string &&
+        data.updatedBy.size() >= 1 &&
+        data.updatedBy.size() <= 128 &&
+        data.updatedBy == request.auth.uid &&
+        data.updatedAt is timestamp;
+    }
+
+    // Collection: /accounts/{userId} (1 Dedicated Document per Account)
+    // Toàn bộ thao tác tạo/cập nhật bản lưu đi qua Cloudflare Worker (/api/save/commit)
+    match /accounts/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if false;
+
+      allow create: if false;
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    // Collection: /leaderboards/{boardId} (Aggregated Documents: /leaderboards/global and /leaderboards/days)
+    match /leaderboards/{boardId} {
+      allow get: if isValidId(boardId) && (boardId == 'global' || boardId == 'days' || boardId == 'top100');
+      allow list: if false;
+
+      allow create: if false;
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    // Collection: /copy_reports/{reportId} (Domain-lock clone telemetry, create-only)
+    match /copy_reports/{reportId} {
+      allow read, update, delete: if false;
+      allow create: if isValidId(reportId)
+        && request.resource.data.keys().hasAll(['host', 'top', 'referrer', 'isIframe', 'url', 'ua', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['host', 'top', 'referrer', 'isIframe', 'url', 'ua', 'createdAt'])
+        && request.resource.data.host is string && request.resource.data.host.size() <= 120
+        && request.resource.data.top is string && request.resource.data.top.size() <= 200
+        && request.resource.data.referrer is string && request.resource.data.referrer.size() <= 200
+        && request.resource.data.isIframe is bool
+        && request.resource.data.url is string && request.resource.data.url.size() <= 240
+        && request.resource.data.ua is string && request.resource.data.ua.size() <= 180
+        && request.resource.data.createdAt == request.time;
+    }
+  }
+}
