@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   computeOverlayScopeTransition,
   getConflictingOverlaysForOpen,
+  isOverlayElementVisibleMetrics,
   shouldPauseShopForOverlays,
   type OverlayScopeSnapshot,
 } from './overlayLifecycle';
@@ -143,5 +144,20 @@ describe('shouldPauseShopForOverlays', () => {
     assert.equal(shouldPauseShopForOverlays({ guildTutorialActive: false, gameplayTutorialActive: false }), false);
     assert.equal(shouldPauseShopForOverlays({ guildTutorialActive: false, gameplayTutorialActive: false, guildOpen: true }), true);
     assert.equal(shouldPauseShopForOverlays({ guildTutorialActive: false, gameplayTutorialActive: false, bagOpen: true }), true);
+  });
+});
+
+describe('isOverlayElementVisibleMetrics', () => {
+  it('returns false for hidden/cached #house-frame elements so exiting house never traps utilities or pauses shop', () => {
+    assert.equal(isOverlayElementVisibleMetrics(null), false);
+    assert.equal(isOverlayElementVisibleMetrics({ isConnected: true, hidden: true, display: 'none' }), false);
+    assert.equal(isOverlayElementVisibleMetrics({ isConnected: true, hidden: true, display: '' }), false);
+    assert.equal(isOverlayElementVisibleMetrics({ isConnected: true, hidden: false, display: 'none' }), false);
+    assert.equal(isOverlayElementVisibleMetrics({ isConnected: false, hidden: false, display: '' }), false);
+  });
+
+  it('returns true only when overlay element is connected and visibly displayed', () => {
+    assert.equal(isOverlayElementVisibleMetrics({ isConnected: true, hidden: false, display: '' }), true);
+    assert.equal(isOverlayElementVisibleMetrics({ isConnected: true, hidden: false, display: 'flex' }), true);
   });
 });

@@ -4554,7 +4554,9 @@ const templeBackend = new TempleBackend();
     I = 0;
     h.stop();
     syncAudioGains();
-    bridge()?.setTemplePause(false);
+    if (!(window as any).__TTC_HOME?.isHouseOpen?.()) {
+      bridge()?.setTemplePause(false);
+    }
     if (Ge) {
       Ge.remove();
       Ge = null;

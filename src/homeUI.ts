@@ -370,17 +370,66 @@ function flushPendingHomeSave(emitUI = false): void {
   } catch {}
 }
 
-function closeAllHouseModals(): void {
+function closeHouseOnly(): void {
   try {
-    if (pendingHomeSaveTimer) {
-      clearTimeout(pendingHomeSaveTimer);
-      pendingHomeSaveTimer = null;
+    flushPendingHomeSave(false);
+    try {
+      (window as any).LotDoor?.forceReset?.();
+    } catch {}
+    if (typeof (window as any).Lot?.closeHouse === 'function') {
+      try {
+        (window as any).Lot.closeHouse(false);
+      } catch {}
+    } else {
+      document.querySelectorAll('#house-frame').forEach((el) => {
+        if (el instanceof HTMLElement) {
+          el.hidden = true;
+          el.style.display = 'none';
+        }
+      });
     }
-    pendingHomeSaveDirty = false;
+    const veil = document.getElementById('house-veil');
+    if (veil) veil.remove();
+    window.ScenePause?.release?.('house');
+    if (typeof window !== 'undefined') {
+      try {
+        if (!window.NetcoTemple?.isOpen?.()) {
+          window.__TTC_TEMPLE_BRIDGE?.setTemplePause?.(false);
+        }
+        (window as any).__TTC_OVERLAY_SYNC?.notifyChange?.();
+      } catch {}
+    }
+  } catch {}
+}
+
+function closeAllHouseModals(discardPending = false): void {
+  try {
+    if (discardPending) {
+      if (pendingHomeSaveTimer) {
+        clearTimeout(pendingHomeSaveTimer);
+        pendingHomeSaveTimer = null;
+      }
+      pendingHomeSaveDirty = false;
+    } else {
+      flushPendingHomeSave(false);
+    }
+    try {
+      (window as any).LotDoor?.forceReset?.();
+    } catch {}
+    try {
+      if (typeof (window as any).Lot?.close === 'function') {
+        (window as any).Lot.close();
+      }
+    } catch {}
     const panel = document.getElementById('lot-panel');
     if (panel) panel.remove();
     const photo = document.getElementById('lot-photo');
     if (photo) photo.remove();
+    try {
+      if (typeof (window as any).Lot?.closeHouse === 'function') {
+        (window as any).Lot.closeHouse(true);
+      }
+    } catch {}
     document.querySelectorAll('#house-frame').forEach((el) => el.remove());
     const veil = document.getElementById('house-veil');
     if (veil) veil.remove();
@@ -445,7 +494,7 @@ function ensureMetaHomeContainer(): any {
       lastSyncedShopIdentity = idKey;
       lastObservedDay = -1;
       if (hadPrev) {
-        closeAllHouseModals();
+        closeAllHouseModals(true);
       }
       clearNetcoLocalStorageKeys();
       syncNetcoLocalKeysFromMeta(mh);
@@ -461,7 +510,7 @@ function ensureMetaHomeContainer(): any {
   if (lastSyncedShopIdentity !== '') {
     lastSyncedShopIdentity = '';
     lastObservedDay = -1;
-    closeAllHouseModals();
+    closeAllHouseModals(true);
     clearNetcoLocalStorageKeys();
   }
   return { bag: { coupon: 150 } };
@@ -1388,6 +1437,7 @@ function setupKShim(): void {
       isPaused: () => !!((window as any).__TTC_EVENT_PAUSED),
       setPaused: (on: boolean) => {
         try {
+          if (!on && window.NetcoTemple?.isOpen?.()) return;
           (window as any).__TTC_TEMPLE_BRIDGE?.setTemplePause?.(!!on);
         } catch {}
       },
@@ -2394,7 +2444,7 @@ if (typeof window !== 'undefined') {
         clearTimeout(decorLbSyncTimer);
         decorLbSyncTimer = null;
       }
-      closeAllHouseModals();
+      closeAllHouseModals(true);
       hideLotSwipeHintDom(true);
       clearNetcoLocalStorageKeys();
       lastSyncedShopIdentity = '';
@@ -2430,6 +2480,11 @@ if (typeof window !== 'undefined') {
       try { (window as any).__TTC_OVERLAY_SYNC?.notifyChange?.(); } catch {}
     },
     close: () => {
+      try {
+        if (typeof (window as any).Lot?.close === 'function') {
+          (window as any).Lot.close();
+        }
+      } catch {}
       const panel = document.getElementById('lot-panel');
       if (panel) {
         const closeBtn = panel.querySelector('.lp-x') as HTMLElement | null;
@@ -2438,8 +2493,18 @@ if (typeof window !== 'undefined') {
       }
       try { (window as any).__TTC_OVERLAY_SYNC?.notifyChange?.(); } catch {}
     },
-    closeAll: closeAllHouseModals,
-    isModalOpen: () => !!document.getElementById('lot-panel'),
+    closeHouse: closeHouseOnly,
+    closeAll: () => closeAllHouseModals(false),
+    isModalOpen: () => {
+      const el = document.getElementById('lot-panel');
+      return !!(el && el.isConnected && !el.hidden && el.style.display !== 'none');
+    },
+    isHouseOpen: isHouseFrameActive,
+    isOpen: () => {
+      const el = document.getElementById('lot-panel');
+      const lotVis = !!(el && el.isConnected && !el.hidden && el.style.display !== 'none');
+      return lotVis || isHouseFrameActive();
+    },
     subscribeModal: (fn: (open: boolean) => void) => {
       modalListeners.add(fn);
       return () => modalListeners.delete(fn);

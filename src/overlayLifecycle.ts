@@ -117,6 +117,32 @@ export function getConflictingOverlaysForOpen(target: OverlayKind): OverlayKind[
   });
 }
 
+export function isOverlayElementVisibleMetrics(
+  el:
+    | {
+        isConnected?: boolean;
+        hidden?: boolean | string;
+        display?: string;
+      }
+    | null
+    | undefined,
+): boolean {
+  if (!el) return false;
+  if (el.isConnected === false) return false;
+  if (el.hidden === true || el.hidden === 'true') return false;
+  if (String(el.display || '').trim().toLowerCase() === 'none') return false;
+  return true;
+}
+
+function isDomElementVisible(el: HTMLElement | null | undefined): boolean {
+  if (!el) return false;
+  return isOverlayElementVisibleMetrics({
+    isConnected: el.isConnected,
+    hidden: el.hidden,
+    display: el.style?.display,
+  });
+}
+
 export function shouldPauseShopForOverlays(signals: ShopPauseSignals | null | undefined): boolean {
   if (!signals) return false;
   return Boolean(
@@ -203,8 +229,15 @@ function closeSingleOverlayKind(kind: OverlayKind): void {
         w.__TTC_HOME?.close?.();
         break;
       case 'house':
-        if (typeof document !== 'undefined' && document.getElementById('house-frame')) {
-          w.__TTC_HOME?.closeAll?.();
+        if (
+          typeof document !== 'undefined' &&
+          (w.__TTC_HOME?.isHouseOpen?.() || isDomElementVisible(document.getElementById('house-frame')))
+        ) {
+          if (typeof w.__TTC_HOME?.closeHouse === 'function') {
+            w.__TTC_HOME.closeHouse();
+          } else {
+            w.__TTC_HOME?.closeAll?.();
+          }
         }
         break;
       case 'temple':
@@ -283,10 +316,10 @@ function readRuntimePauseSignals(extra?: Partial<ShopPauseSignals>): ShopPauseSi
     lotteryOpen: Boolean(util.lotteryOpen),
     serverEventOpen: Boolean(util.serverEventOpen),
     lixiOpen: Boolean(util.lixiOpen),
-    lotOpen: Boolean(w?.__TTC_HOME?.isModalOpen?.() || d?.getElementById('lot-panel')),
-    houseOpen: Boolean(d?.getElementById('house-frame')),
+    lotOpen: Boolean(w?.__TTC_HOME?.isModalOpen?.() || isDomElementVisible(d?.getElementById('lot-panel'))),
+    houseOpen: Boolean(w?.__TTC_HOME?.isHouseOpen?.() || isDomElementVisible(d?.getElementById('house-frame'))),
     templeOpen: Boolean(w?.NetcoTemple?.isOpen?.()),
-    xmasOpen: Boolean(w?.__TTC_XMAS?.isOpen?.() || d?.getElementById('ttc-xmas-modal')),
+    xmasOpen: Boolean(w?.__TTC_XMAS?.isOpen?.() || isDomElementVisible(d?.getElementById('ttc-xmas-modal'))),
     ...extra,
   };
 }
@@ -300,10 +333,31 @@ function startDomOverlayObserver(): void {
   if (typeof MutationObserver === 'undefined') return;
   observerStarted = true;
 
+  let observedHouseEl: HTMLElement | null = null;
+  let houseAttrObs: MutationObserver | null = null;
+
+  const ensureHouseAttrObserver = (houseEl: HTMLElement | null) => {
+    if (houseEl === observedHouseEl) return;
+    if (houseAttrObs) {
+      houseAttrObs.disconnect();
+      houseAttrObs = null;
+    }
+    observedHouseEl = houseEl;
+    if (houseEl) {
+      houseAttrObs = new MutationObserver(() => syncDomPresence());
+      houseAttrObs.observe(houseEl, { attributes: true, attributeFilter: ['hidden', 'style'] });
+    }
+  };
+
   const syncDomPresence = () => {
-    const hasLot = Boolean(document.getElementById('lot-panel'));
-    const hasHouse = Boolean(document.getElementById('house-frame'));
-    const hasXmas = Boolean(document.getElementById('ttc-xmas-modal'));
+    const lotEl = document.getElementById('lot-panel');
+    const houseEl = document.getElementById('house-frame');
+    const xmasEl = document.getElementById('ttc-xmas-modal');
+    ensureHouseAttrObserver(houseEl);
+
+    const hasLot = isDomElementVisible(lotEl);
+    const hasHouse = isDomElementVisible(houseEl);
+    const hasXmas = isDomElementVisible(xmasEl);
 
     const lotAdded = hasLot && !prevBodyHadLot;
     const houseAdded = hasHouse && !prevBodyHadHouse;
@@ -333,7 +387,7 @@ function startDomOverlayObserver(): void {
     if (!document.body) return;
     syncDomPresence();
     const obs = new MutationObserver(() => syncDomPresence());
-    obs.observe(document.body, { childList: true });
+    obs.observe(document.body, { childList: true, attributes: true, attributeFilter: ['class'] });
   };
 
   if (document.body) {
