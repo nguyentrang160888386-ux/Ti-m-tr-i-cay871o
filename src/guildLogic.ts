@@ -166,7 +166,7 @@ export const GUILD_LEVELS: readonly GuildLevelDef[] = [
   },
   {
     level: 5,
-    xpReq: 20000,
+    xpReq: 35000,
     maxMembers: 40,
     perkSlots: 5,
     workshops: 1,
@@ -176,7 +176,7 @@ export const GUILD_LEVELS: readonly GuildLevelDef[] = [
   },
   {
     level: 6,
-    xpReq: 35000,
+    xpReq: 65000,
     maxMembers: 45,
     perkSlots: 6,
     workshops: 1,
@@ -186,7 +186,7 @@ export const GUILD_LEVELS: readonly GuildLevelDef[] = [
   },
   {
     level: 7,
-    xpReq: 55000,
+    xpReq: 105000,
     maxMembers: 50,
     perkSlots: 6,
     workshops: 2,
@@ -196,7 +196,7 @@ export const GUILD_LEVELS: readonly GuildLevelDef[] = [
   },
   {
     level: 8,
-    xpReq: 85000,
+    xpReq: 160000,
     maxMembers: 55,
     perkSlots: 7,
     workshops: 2,
@@ -206,7 +206,7 @@ export const GUILD_LEVELS: readonly GuildLevelDef[] = [
   },
   {
     level: 9,
-    xpReq: 125000,
+    xpReq: 230000,
     maxMembers: 60,
     perkSlots: 7,
     workshops: 2,
@@ -216,7 +216,7 @@ export const GUILD_LEVELS: readonly GuildLevelDef[] = [
   },
   {
     level: 10,
-    xpReq: 180000,
+    xpReq: 320000,
     maxMembers: 65,
     perkSlots: 8,
     workshops: 2,
@@ -2020,8 +2020,8 @@ export interface GuildSettingsDraft {
   chatEnabled: boolean;
 }
 
-export function canOpenGuildSettings(isAdmin: boolean, hasGuild: boolean, isLeader = false): boolean {
-  return Boolean((isAdmin || isLeader) && hasGuild);
+export function canOpenGuildSettings(isAdmin: boolean, hasGuild: boolean, _isLeader = false): boolean {
+  return Boolean(isAdmin && hasGuild);
 }
 
 export function normalizeGuildDesc(raw: string): string {

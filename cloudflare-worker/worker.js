@@ -12816,12 +12816,12 @@ const GUILD_LEVELS_SRV = [
   { level: 2, xpReq: 1500, maxMembers: 25, perkSlots: 2, workshops: 1 },
   { level: 3, xpReq: 4500, maxMembers: 30, perkSlots: 3, workshops: 1 },
   { level: 4, xpReq: 10000, maxMembers: 35, perkSlots: 4, workshops: 1 },
-  { level: 5, xpReq: 20000, maxMembers: 40, perkSlots: 5, workshops: 1 },
-  { level: 6, xpReq: 35000, maxMembers: 45, perkSlots: 6, workshops: 1 },
-  { level: 7, xpReq: 55000, maxMembers: 50, perkSlots: 6, workshops: 2 },
-  { level: 8, xpReq: 85000, maxMembers: 55, perkSlots: 7, workshops: 2 },
-  { level: 9, xpReq: 125000, maxMembers: 60, perkSlots: 7, workshops: 2 },
-  { level: 10, xpReq: 180000, maxMembers: 65, perkSlots: 8, workshops: 2 },
+  { level: 5, xpReq: 35000, maxMembers: 40, perkSlots: 5, workshops: 1 },
+  { level: 6, xpReq: 65000, maxMembers: 45, perkSlots: 6, workshops: 1 },
+  { level: 7, xpReq: 105000, maxMembers: 50, perkSlots: 6, workshops: 2 },
+  { level: 8, xpReq: 160000, maxMembers: 55, perkSlots: 7, workshops: 2 },
+  { level: 9, xpReq: 230000, maxMembers: 60, perkSlots: 7, workshops: 2 },
+  { level: 10, xpReq: 320000, maxMembers: 65, perkSlots: 8, workshops: 2 },
 ];
 
 const GUILD_CHESTS_SRV = [
@@ -15728,6 +15728,7 @@ async function handleGuildCreate(request, env, user, ctx) {
 
 async function handleGuildSettings(request, env, user, ctx) {
   const body = await request.json().catch(() => ({}));
+  const rawMode = body.mode !== undefined ? body.mode : body.joinMode;
   let gid = '';
   if (user.isAdmin) {
     const { gid: userGid } = await resolveUserGuildIdServer(env, user.uid, undefined, ctx);
@@ -15735,7 +15736,16 @@ async function handleGuildSettings(request, env, user, ctx) {
   } else {
     const staff = await requireGuildStaffServer(env, user, ctx);
     if (!staff.ok || staff.role !== 'leader') {
-      return jsonResp(request, { ok: false, error: 'Chỉ Chủ hội hoặc Admin mới có quyền chỉnh sửa cài đặt Hội.' }, 403);
+      return jsonResp(request, { ok: false, error: 'Chỉ Admin mới có quyền chỉnh sửa Cài đặt Hội.' }, 403);
+    }
+    const touchesAdminOnlySettings =
+      body.icon !== undefined ||
+      body.color !== undefined ||
+      body.desc !== undefined ||
+      body.chatEnabled !== undefined ||
+      (rawMode !== 'open' && rawMode !== 'apply');
+    if (touchesAdminOnlySettings) {
+      return jsonResp(request, { ok: false, error: 'Chỉ Admin mới có quyền sử dụng Cài đặt Hội.' }, 403);
     }
     gid = staff.gid;
   }
@@ -15747,29 +15757,30 @@ async function handleGuildSettings(request, env, user, ctx) {
   const metaPatch = { updatedAt: nowMs };
   const dirPatch = { updatedAt: nowMs, activeAt: nowMs };
 
-  if (body.icon !== undefined && GUILD_VALID_ICONS_SRV.includes(body.icon)) {
-    metaPatch.icon = body.icon;
-    dirPatch.icon = body.icon;
-  }
-  if (body.color !== undefined && /^#[0-9a-fA-F]{6}$/.test(String(body.color))) {
-    metaPatch.color = String(body.color);
-    dirPatch.color = String(body.color);
-  }
-  if (body.desc !== undefined) {
-    const cleanDesc = String(body.desc || '').replace(/\s+/g, ' ').trim().slice(0, GUILD_DESC_MAX_SRV);
-    if (hasGuildBadWordSrv(cleanDesc)) {
-      return jsonResp(request, { ok: false, error: 'Mô tả Hội chứa từ ngữ không phù hợp!' }, 400);
+  if (user.isAdmin) {
+    if (body.icon !== undefined && GUILD_VALID_ICONS_SRV.includes(body.icon)) {
+      metaPatch.icon = body.icon;
+      dirPatch.icon = body.icon;
     }
-    metaPatch.desc = cleanDesc;
-    dirPatch.desc = cleanDesc;
+    if (body.color !== undefined && /^#[0-9a-fA-F]{6}$/.test(String(body.color))) {
+      metaPatch.color = String(body.color);
+      dirPatch.color = String(body.color);
+    }
+    if (body.desc !== undefined) {
+      const cleanDesc = String(body.desc || '').replace(/\s+/g, ' ').trim().slice(0, GUILD_DESC_MAX_SRV);
+      if (hasGuildBadWordSrv(cleanDesc)) {
+        return jsonResp(request, { ok: false, error: 'Mô tả Hội chứa từ ngữ không phù hợp!' }, 400);
+      }
+      metaPatch.desc = cleanDesc;
+      dirPatch.desc = cleanDesc;
+    }
+    if (typeof body.chatEnabled === 'boolean') {
+      metaPatch.chatEnabled = body.chatEnabled;
+    }
   }
-  const rawMode = body.mode !== undefined ? body.mode : body.joinMode;
   if (rawMode === 'open' || rawMode === 'apply') {
     metaPatch.mode = rawMode;
     dirPatch.mode = rawMode;
-  }
-  if (typeof body.chatEnabled === 'boolean') {
-    metaPatch.chatEnabled = body.chatEnabled;
   }
 
   await Promise.all([

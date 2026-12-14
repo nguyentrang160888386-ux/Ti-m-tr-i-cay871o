@@ -109,7 +109,14 @@ test('computeGuildLevelFromXp progresses accurately across levels 1..10 with wor
   assert.equal(computeGuildLevelFromXp(1499).level, 1);
   assert.equal(computeGuildLevelFromXp(1500).level, 2);
   assert.equal(computeGuildLevelFromXp(4500).perkSlots, 3);
-  assert.equal(computeGuildLevelFromXp(20000).level, 5);
+  assert.equal(computeGuildLevelFromXp(10000).level, 4);
+  assert.equal(computeGuildLevelFromXp(34999).level, 4);
+  assert.equal(computeGuildLevelFromXp(35000).level, 5);
+  assert.equal(computeGuildLevelFromXp(65000).level, 6);
+  assert.equal(computeGuildLevelFromXp(105000).level, 7);
+  assert.equal(computeGuildLevelFromXp(160000).level, 8);
+  assert.equal(computeGuildLevelFromXp(230000).level, 9);
+  assert.equal(computeGuildLevelFromXp(320000).level, 10);
   assert.equal(computeGuildLevelFromXp(9999999).level, 10);
   assert.equal(computeGuildLevelFromXp(9999999).perkSlots, 8);
 
@@ -738,9 +745,9 @@ test('getLateNightGuildSaveDelayMs schedules 23:50:00-23:58:30 VN before cutoff 
   assert.equal(sLate.delayMs, 30_000 + (24 * 3600_000 - 600_000));
 });
 
-test('canOpenGuildSettings allows leader or admin when in a guild and buildGuildSettingsPatch diffs cleanly', () => {
+test('canOpenGuildSettings allows only admin when in a guild and buildGuildSettingsPatch diffs cleanly', () => {
   assert.equal(canOpenGuildSettings(false, true, false), false);
-  assert.equal(canOpenGuildSettings(false, true, true), true);
+  assert.equal(canOpenGuildSettings(false, true, true), false);
   assert.equal(canOpenGuildSettings(true, false, true), false);
   assert.equal(canOpenGuildSettings(false, false, false), false);
   assert.equal(canOpenGuildSettings(true, true, false), true);
