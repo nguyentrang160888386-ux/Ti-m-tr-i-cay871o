@@ -1,6 +1,9 @@
 // ============================================================================
 // GAMEPLAY TUTORIALS — PURE LOGIC, PRIORITY QUEUE & 3-LANGUAGE COPY (vi/en/id)
-// - Coordinates Day 1 onboarding (Market + Shop) and Level/Feature Unlock guides
+// - Coordinates Day 1 onboarding (Market + Shop), Level/Feature Unlock guides,
+//   Account/Save/Giftcode/Feedback guide, Tools/Decor/Upgrade-Reqs guide,
+//   Level-Up Ready nudge, and conditional Investment feature guides
+// - Anti-spam pacing (max 1 soft guide per in-game day + quiet-shop guard)
 // - Prevents veteran save spam via baseline seeding
 // - Coordinates with Guild Tutorial so two tutorials never overlap
 // ============================================================================
@@ -10,16 +13,26 @@ export type GameplayTutLang = 'vi' | 'en' | 'id';
 export type GameplayTutorialId =
   | 'market_day1'
   | 'shop_day1'
+  | 'guide_shop_tools_decor_reqs'
+  | 'guide_save_giftcode_feedback'
+  | 'guide_level_up_ready'
   | 'unlock_lv2'
   | 'unlock_lv3_staff'
   | 'unlock_lotto'
   | 'unlock_lv4_app'
+  | 'guide_invest_intro'
   | 'unlock_lv5_zalo_bank'
+  | 'guide_invest_bank'
+  | 'guide_invest_premises'
+  | 'guide_invest_orchards'
+  | 'guide_invest_care'
   | 'unlock_lv6_branch'
   | 'unlock_lv7_vua_pets'
   | 'unlock_lv8_xuong';
 
 export type GameplayStepMode = 'info' | 'interact' | 'action_or_ack';
+
+export type GameplayTutorialCategory = 'onboarding' | 'level_ready' | 'unlock' | 'guide';
 
 export interface LocalizedText3 {
   vi: string;
@@ -36,6 +49,12 @@ export interface GameplayStepSpec {
   mode: GameplayStepMode;
   /** Allowed dialog/overlay selectors that should NOT pause this step */
   allowedDialogs?: string[];
+  /** True if step expects .tiem-sheet to be open */
+  requiresTiemSheet?: boolean;
+  /** If this tab inside .tiem-tabs is already .active, step auto-advances immediately */
+  autoAdvanceIfTabActive?: string;
+  /** If .tiem-sheet opens while on this step, auto-advance immediately */
+  autoAdvanceOnTiemOpen?: boolean;
   /** True if step should auto-skip when target is absent before activation */
   optionalIfMissing?: boolean;
   /** True if clicking "Next" should close an open .panel-sheet before advancing */
@@ -44,13 +63,35 @@ export interface GameplayStepSpec {
   text: LocalizedText3;
 }
 
+export interface InvestEligibilityFlags {
+  tax?: boolean;
+  bank?: boolean;
+  premises?: boolean;
+  orchards?: boolean;
+  mom?: boolean;
+  care?: boolean;
+  units?: boolean;
+}
+
 export interface GameplayTutorialSpec {
   id: GameplayTutorialId;
+  category: GameplayTutorialCategory;
   phase: 'market' | 'shop';
   priority: number;
   minLevel: number;
   maxDay?: number;
   minDay?: number;
+  /** If true, do not start while the shop is open with waiting customers */
+  avoidBusyRush?: boolean;
+  /** Optional dynamic condition beyond level/day */
+  requiresCondition?:
+    | 'not_ready_to_upgrade'
+    | 'ready_to_upgrade'
+    | 'invest_intro'
+    | 'invest_bank'
+    | 'invest_premises'
+    | 'invest_orchards'
+    | 'invest_care';
   title: LocalizedText3;
   steps: GameplayStepSpec[];
 }
@@ -63,13 +104,27 @@ export interface GameplayTutorialContext {
   shopOpened: boolean;
   guildTutorialActive: boolean;
   doneMap: Record<string, boolean>;
+  /** Number of customers currently waiting/being served in the shop */
+  activeCustomerCount?: number;
+  /** Whether the shop currently has a next level defined */
+  hasNextLevel?: boolean;
+  /** Whether the shop currently meets ALL requirements to level up */
+  canUpgradeNow?: boolean;
+  /** Whether the Đầu tư (Invest) tab is currently visible in TIỆM */
+  investTabVisible?: boolean;
+  /** Individual Investment sub-feature unlock flags */
+  investReady?: InvestEligibilityFlags;
+  /** Last in-game day a soft guide ('guide' category) was completed/shown */
+  lastSoftGuideDay?: number;
 }
 
 export const GAMEPLAY_TUTORIAL_COOLDOWN_MS = 2400;
+export const SOFT_TUTORIAL_COOLDOWN_MS = 12000;
 
 export const GAMEPLAY_TUTORIALS: readonly GameplayTutorialSpec[] = [
   {
     id: 'market_day1',
+    category: 'onboarding',
     phase: 'market',
     priority: 10,
     minLevel: 1,
@@ -150,6 +205,7 @@ export const GAMEPLAY_TUTORIALS: readonly GameplayTutorialSpec[] = [
   },
   {
     id: 'shop_day1',
+    category: 'onboarding',
     phase: 'shop',
     priority: 20,
     minLevel: 1,
@@ -218,11 +274,260 @@ export const GAMEPLAY_TUTORIALS: readonly GameplayTutorialSpec[] = [
       },
     ],
   },
+  // Urgent notification whenever the shop first meets ALL requirements to level up
+  {
+    id: 'guide_level_up_ready',
+    category: 'level_ready',
+    phase: 'shop',
+    priority: 24,
+    minLevel: 1,
+    avoidBusyRush: true,
+    requiresCondition: 'ready_to_upgrade',
+    title: {
+      vi: 'Đủ điều kiện nâng cấp tiệm!',
+      en: 'Ready to Upgrade Your Shop!',
+      id: 'Siap Upgrade Toko!',
+    },
+    steps: [
+      {
+        id: 'lur_open_tiem',
+        selector: '[data-panel="tiem"]',
+        mode: 'interact',
+        autoAdvanceOnTiemOpen: true,
+        text: {
+          vi: 'Chúc mừng! Tiệm của bạn đã <b>đủ điều kiện lên cấp</b> rồi. Bấm vào mục <b>TIỆM</b> để tiến hành nâng cấp nha!',
+          en: 'Congrats! Your shop meets <b>all upgrade requirements</b>. Tap <b>SHOP</b> to level up now!',
+          id: 'Selamat! Tokomu sudah <b>memenuhi syarat naik level</b>. Ketuk <b>TOKO</b> untuk upgrade sekarang!',
+        },
+      },
+      {
+        id: 'lur_tab_upgrade',
+        selector: '.tiem-tabs [data-tab="upgrade"]',
+        mode: 'interact',
+        requiresTiemSheet: true,
+        autoAdvanceIfTabActive: 'upgrade',
+        optionalIfMissing: true,
+        allowedDialogs: ['.panel-sheet', '.sheet'],
+        text: {
+          vi: 'Chọn tab <b>Nâng cấp</b> để xem quyền lợi mở khóa và xác nhận lên cấp tiệm nhé.',
+          en: 'Select the <b>Upgrade</b> tab to review new perks and confirm your shop upgrade.',
+          id: 'Pilih tab <b>Upgrade</b> untuk cek fitur baru dan konfirmasi naik level tokomu.',
+        },
+      },
+      {
+        id: 'lur_cta',
+        selector: '.tut-upgrade-cta',
+        fallbackSelector: '.lv-card',
+        mode: 'action_or_ack',
+        requiresTiemSheet: true,
+        allowedDialogs: ['.panel-sheet', '.sheet'],
+        text: {
+          vi: 'Tất cả điều kiện đã đạt đủ! Bấm nút <b>Nâng cấp</b> ngay đây để mở rộng mặt bằng, mở thêm món ngon và tính năng mới nhé!',
+          en: 'All requirements are met! Tap the <b>Upgrade</b> button right here to expand your shop and unlock new menus & features!',
+          id: 'Semua syarat terpenuhi! Ketuk tombol <b>Upgrade</b> di sini untuk memperluas toko dan membuka menu serta fitur baru!',
+        },
+      },
+    ],
+  },
+  // Guided tour of Tools, Decor & Upgrade Requirements when NOT yet eligible to level up
+  {
+    id: 'guide_shop_tools_decor_reqs',
+    category: 'guide',
+    phase: 'shop',
+    priority: 26,
+    minLevel: 1,
+    minDay: 2,
+    avoidBusyRush: true,
+    requiresCondition: 'not_ready_to_upgrade',
+    title: {
+      vi: 'Thiết bị, Trang trí & Điều kiện Nâng cấp',
+      en: 'Tools, Decor & Upgrade Conditions',
+      id: 'Alat, Dekorasi & Syarat Upgrade',
+    },
+    steps: [
+      {
+        id: 'stdr_open_tiem',
+        selector: '[data-panel="tiem"]',
+        mode: 'interact',
+        autoAdvanceOnTiemOpen: true,
+        text: {
+          vi: 'Muốn tiệm đông khách hơn và sớm lên cấp? Bấm vào <b>TIỆM</b> để xem điều kiện nâng cấp cũng như chỗ mua <b>Thiết bị</b> và <b>Trang trí</b> nha!',
+          en: 'Want more customers and faster upgrades? Tap <b>SHOP</b> to check upgrade requirements and browse <b>Tools</b> & <b>Decor</b>!',
+          id: 'Ingin toko makin ramai dan cepat naik level? Ketuk <b>TOKO</b> untuk cek syarat upgrade serta beli <b>Alat</b> & <b>Dekorasi</b>!',
+        },
+      },
+      {
+        id: 'stdr_tab_upgrade',
+        selector: '.tiem-tabs [data-tab="upgrade"]',
+        mode: 'interact',
+        requiresTiemSheet: true,
+        autoAdvanceIfTabActive: 'upgrade',
+        optionalIfMissing: true,
+        allowedDialogs: ['.panel-sheet', '.sheet'],
+        text: {
+          vi: 'Mở tab <b>Nâng cấp</b> để theo dõi mình còn thiếu điều kiện nào cho cấp tiếp theo nhé.',
+          en: 'Open the <b>Upgrade</b> tab to track which requirements are left for your next level.',
+          id: 'Buka tab <b>Upgrade</b> untuk memantau syarat apa saja yang masih kurang.',
+        },
+      },
+      {
+        id: 'stdr_reqs',
+        selector: '.lv-card .req-list',
+        fallbackSelector: '.lv-card',
+        mode: 'info',
+        requiresTiemSheet: true,
+        allowedDialogs: ['.panel-sheet', '.sheet'],
+        text: {
+          vi: 'Chưa đủ điều kiện lên cấp thì xem ngay bảng <b>Điều kiện</b> ở đây (tiền, số ngày, khách đã bán, uy tín...). Khi nào đủ hết, game sẽ hiện hướng dẫn nhắc bạn vào nâng cấp!',
+          en: 'Not eligible to level up yet? Check the <b>Requirements</b> list here (cash, days, customers, reputation…). Once all are met, the game will guide you back to upgrade!',
+          id: 'Belum memenuhi syarat? Cek daftar <b>Syarat</b> di sini (uang, hari, pelanggan, reputasi…). Saat semua terpenuhi, game akan memandumu upgrade!',
+        },
+      },
+      {
+        id: 'stdr_tab_tools',
+        selector: '.tiem-tabs [data-tab="tools"]',
+        mode: 'interact',
+        requiresTiemSheet: true,
+        autoAdvanceIfTabActive: 'tools',
+        allowedDialogs: ['.panel-sheet', '.sheet'],
+        text: {
+          vi: 'Bấm qua tab <b>Thiết bị</b> để xem các đồ nghề pha chế, tủ mát, máy phát điện giúp mở thêm món lãi cao hơn nhé.',
+          en: 'Switch to the <b>Tools</b> tab to buy prep gear, fridges, and generators that unlock higher-profit items.',
+          id: 'Pindah ke tab <b>Alat</b> untuk membeli peralatan olahan, kulkas, dan genset agar menu makin menguntungkan.',
+        },
+      },
+      {
+        id: 'stdr_tools_info',
+        selector: '.panel-sheet .panel-list .eq-row',
+        fallbackSelector: '.panel-sheet .panel-list',
+        mode: 'info',
+        requiresTiemSheet: true,
+        optionalIfMissing: true,
+        allowedDialogs: ['.panel-sheet', '.sheet'],
+        text: {
+          vi: 'Món nào đủ cấp và đủ tiền là mua được ngay. Món còn khóa sẽ ghi rõ <b>cấp tiệm cần đạt</b> để bạn dễ lên kế hoạch!',
+          en: 'Items you meet the level and budget for can be bought right away; locked items clearly show the <b>required shop level</b>.',
+          id: 'Alat yang level dan uangnya cukup bisa langsung dibeli; yang terkunci menampilkan <b>level toko yang dibutuhkan</b>.',
+        },
+      },
+      {
+        id: 'stdr_tab_decor',
+        selector: '.tiem-tabs [data-tab="decor"]',
+        mode: 'interact',
+        requiresTiemSheet: true,
+        autoAdvanceIfTabActive: 'decor',
+        allowedDialogs: ['.panel-sheet', '.sheet'],
+        text: {
+          vi: 'Bấm tiếp tab <b>Trang trí</b> — sắm cây xanh, đèn và bảng hiệu đẹp giúp khách chờ lâu hơn và ghé tiệm đông hơn nha!',
+          en: 'Now tap the <b>Decor</b> tab — plants, lights, and signage boost customer patience and bring more visitors!',
+          id: 'Sekarang ketuk tab <b>Dekorasi</b> — tanaman, lampu, dan papan nama membuat pembeli lebih sabar dan toko makin ramai!',
+        },
+      },
+      {
+        id: 'stdr_decor_info',
+        selector: '.panel-sheet .panel-list .eq-row',
+        fallbackSelector: '.panel-sheet .panel-list',
+        mode: 'action_or_ack',
+        requiresTiemSheet: true,
+        closeSheetOnNext: true,
+        allowedDialogs: ['.panel-sheet', '.sheet'],
+        text: {
+          vi: 'Mỗi món trang trí đều hiển thị rõ giá và cấp mở khóa. Bạn có thể sắm dần khi dư vốn để tiệm ngày càng khang trang nhé!',
+          en: 'Each decor piece lists its cost and unlock level. Pick them up whenever you have spare cash to spruce up your shop!',
+          id: 'Setiap dekorasi menampilkan harga dan level bukanya. Beli bertahap saat ada modal lebih agar tokomu makin keren!',
+        },
+      },
+    ],
+  },
+  // Guided tour of Cloud Save, Giftcode & Report Bug / Feedback inside TIỆM → Cài đặt
+  {
+    id: 'guide_save_giftcode_feedback',
+    category: 'guide',
+    phase: 'shop',
+    priority: 28,
+    minLevel: 1,
+    minDay: 3,
+    avoidBusyRush: true,
+    title: {
+      vi: 'Lưu dữ liệu, Giftcode & Báo lỗi / Góp ý',
+      en: 'Cloud Save, Giftcode & Feedback',
+      id: 'Simpan Data, Giftcode & Masukan',
+    },
+    steps: [
+      {
+        id: 'sgf_open_tiem',
+        selector: '[data-panel="tiem"]',
+        mode: 'interact',
+        autoAdvanceOnTiemOpen: true,
+        text: {
+          vi: 'Mẹo giữ an toàn cho tiệm của bạn! Bấm vào <b>TIỆM</b> để xem nơi <b>Lưu dữ liệu</b>, nhập <b>Giftcode</b> và gửi <b>Báo lỗi / Góp ý</b> nha.',
+          en: 'Quick tip to keep your shop safe! Tap <b>SHOP</b> to find <b>Cloud Save</b>, <b>Giftcodes</b>, and <b>Bug Report / Feedback</b>.',
+          id: 'Tips penting menjaga tokomu! Ketuk <b>TOKO</b> untuk membuka <b>Simpan Data</b>, <b>Giftcode</b>, dan <b>Lapor Bug / Saran</b>.',
+        },
+      },
+      {
+        id: 'sgf_tab_settings',
+        selector: '.tiem-tabs [data-tab="settings"]',
+        mode: 'interact',
+        requiresTiemSheet: true,
+        autoAdvanceIfTabActive: 'settings',
+        allowedDialogs: ['.panel-sheet', '.sheet'],
+        text: {
+          vi: 'Bấm chọn tab <b>Cài đặt</b> ở thanh mục trên cùng nhé.',
+          en: 'Tap the <b>Settings</b> tab on the top bar.',
+          id: 'Ketuk tab <b>Pengaturan</b> di bilah atas.',
+        },
+      },
+      {
+        id: 'sgf_cloud',
+        selector: '.tut-cloud-card',
+        fallbackSelector: '.xfer-card',
+        mode: 'info',
+        requiresTiemSheet: true,
+        allowedDialogs: ['.panel-sheet', '.sheet'],
+        text: {
+          vi: 'Đây là mục <b>Đám mây · Lưu dữ liệu</b>. Thỉnh thoảng bấm <b>Lưu dữ liệu</b> để đồng bộ tiệm lên tài khoản — đổi máy hay xóa bộ nhớ vẫn giữ nguyên dữ liệu!',
+          en: 'Here is <b>Cloud Save</b>. Tap <b>Save Data</b> periodically so your progress stays safe across devices and browser resets!',
+          id: 'Ini bagian <b>Simpan Cloud</b>. Ketuk <b>Simpan Data</b> secara berkala agar progres tokomu aman saat ganti perangkat!',
+        },
+      },
+      {
+        id: 'sgf_giftcode',
+        selector: '.tut-giftcode-card',
+        fallbackSelector: '.set-panel .set-card',
+        mode: 'info',
+        requiresTiemSheet: true,
+        optionalIfMissing: true,
+        allowedDialogs: ['.panel-sheet', '.sheet'],
+        text: {
+          vi: 'Có mã quà tặng từ sự kiện? Bấm <b>Nhập mã</b> tại mục <b>Giftcode</b> ngay đây để nhận quà khởi nghiệp, Vé Fruit hoặc danh hiệu đặc biệt nha!',
+          en: 'Got an event promo code? Tap <b>Redeem</b> in the <b>Giftcode</b> card here to claim starter gifts, Fruit Tickets, or special titles!',
+          id: 'Punya kode hadiah event? Ketuk <b>Tukar</b> di kartu <b>Giftcode</b> ini untuk klaim hadiah, Tiket Fruit, atau gelar spesial!',
+        },
+      },
+      {
+        id: 'sgf_feedback',
+        selector: '.tut-feedback-btn',
+        fallbackSelector: '.set-panel',
+        mode: 'action_or_ack',
+        requiresTiemSheet: true,
+        closeSheetOnNext: true,
+        allowedDialogs: ['.panel-sheet', '.sheet'],
+        text: {
+          vi: 'Gặp lỗi hiển thị hoặc có ý tưởng mới cho game? Bấm <b>Báo lỗi / Góp ý</b> (đính kèm được cả ảnh chụp màn hình) để gửi thẳng cho đội ngũ phát triển nhé!',
+          en: 'Spotted a bug or have a great idea? Tap <b>Report Bug / Feedback</b> (screenshots supported) to message the developers directly!',
+          id: 'Menemukan bug atau punya ide seru? Ketuk <b>Lapor Bug / Saran</b> (bisa lampirkan screenshot) untuk menghubungi tim pengembang!',
+        },
+      },
+    ],
+  },
   {
     id: 'unlock_lv2',
+    category: 'unlock',
     phase: 'shop',
     priority: 30,
     minLevel: 2,
+    avoidBusyRush: true,
     title: {
       vi: 'Mở khóa Cấp 2: Đồ cắt & Món lắc',
       en: 'Lv.2 Unlock: Fresh-Cut & Shaken Fruit',
@@ -253,9 +558,11 @@ export const GAMEPLAY_TUTORIALS: readonly GameplayTutorialSpec[] = [
   },
   {
     id: 'unlock_lv3_staff',
+    category: 'unlock',
     phase: 'shop',
     priority: 35,
     minLevel: 3,
+    avoidBusyRush: true,
     title: {
       vi: 'Mở khóa Cấp 3: Nhân viên & Sinh tố',
       en: 'Lv.3 Unlock: Staff & Smoothies',
@@ -276,10 +583,12 @@ export const GAMEPLAY_TUTORIALS: readonly GameplayTutorialSpec[] = [
   },
   {
     id: 'unlock_lotto',
+    category: 'unlock',
     phase: 'shop',
     priority: 38,
     minLevel: 3,
     minDay: 5,
+    avoidBusyRush: true,
     title: {
       vi: 'Mở khóa Đại lý Vé số',
       en: 'Lottery Agency Unlocked',
@@ -311,9 +620,11 @@ export const GAMEPLAY_TUTORIALS: readonly GameplayTutorialSpec[] = [
   },
   {
     id: 'unlock_lv4_app',
+    category: 'unlock',
     phase: 'shop',
     priority: 40,
     minLevel: 4,
+    avoidBusyRush: true,
     title: {
       vi: 'Mở khóa Cấp 4: App LẹLẹ & Chùa Tâm An',
       en: 'Lv.4 Unlock: Delivery App & Temple',
@@ -353,11 +664,82 @@ export const GAMEPLAY_TUTORIALS: readonly GameplayTutorialSpec[] = [
       },
     ],
   },
+  // Investment tab unlocks (paced strictly via max 1 soft guide/day & individual eligibility)
+  {
+    id: 'guide_invest_intro',
+    category: 'guide',
+    phase: 'shop',
+    priority: 42,
+    minLevel: 4,
+    avoidBusyRush: true,
+    requiresCondition: 'invest_intro',
+    title: {
+      vi: 'Mở mục Đầu tư & Gia đình',
+      en: 'Investments & Family Guide',
+      id: 'Panduan Investasi & Keluarga',
+    },
+    steps: [
+      {
+        id: 'inv_intro_tiem',
+        selector: '[data-panel="tiem"]',
+        mode: 'interact',
+        autoAdvanceOnTiemOpen: true,
+        text: {
+          vi: 'Bạn đã mở tab <b>Đầu tư</b> mới trong mục <b>TIỆM</b>! Bấm vào <b>TIỆM</b> để xem cách quản lý thuế, gia đình và mở rộng tài sản nha.',
+          en: 'You unlocked the new <b>Invest</b> tab inside <b>SHOP</b>! Tap <b>SHOP</b> to manage taxes, family goals, and long-term assets.',
+          id: 'Tab <b>Investasi</b> baru sudah terbuka di <b>TOKO</b>! Ketuk <b>TOKO</b> untuk mengelola pajak, keluarga, dan aset jangka panjang.',
+        },
+      },
+      {
+        id: 'inv_intro_tab',
+        selector: '.tiem-tabs [data-tab="invest"]',
+        mode: 'interact',
+        requiresTiemSheet: true,
+        autoAdvanceIfTabActive: 'invest',
+        allowedDialogs: ['.panel-sheet', '.sheet'],
+        text: {
+          vi: 'Chọn tab <b>Đầu tư</b> ở thanh mục trên cùng để mở sổ quản lý tài chính của tiệm nhé.',
+          en: 'Tap the <b>Invest</b> tab on the top bar to open your shop finance ledger.',
+          id: 'Ketuk tab <b>Investasi</b> di bilah atas untuk membuka buku keuangan tokomu.',
+        },
+      },
+      {
+        id: 'inv_intro_tax',
+        selector: '[data-section="tax"] .iv-sec-head',
+        fallbackSelector: '[data-section="tax"]',
+        mode: 'info',
+        requiresTiemSheet: true,
+        optionalIfMissing: true,
+        allowedDialogs: ['.panel-sheet', '.sheet'],
+        text: {
+          vi: '<b>Thuế hộ kinh doanh</b>: theo dõi doanh thu và nộp thuế đúng hạn mỗi kỳ để giữ uy tín và tránh phí phạt trễ hạn nha!',
+          en: '<b>Business Tax</b>: track your periodic revenue and pay taxes on time to keep your reputation clean and avoid late fees!',
+          id: '<b>Pajak Usaha</b>: pantau omzet tiap periode dan bayar tepat waktu agar reputasi terjaga dan bebas denda!',
+        },
+      },
+      {
+        id: 'inv_intro_mom',
+        selector: '[data-section="mom"] .iv-sec-head',
+        fallbackSelector: '.iv-tab',
+        mode: 'action_or_ack',
+        requiresTiemSheet: true,
+        closeSheetOnNext: true,
+        allowedDialogs: ['.panel-sheet', '.sheet'],
+        text: {
+          vi: 'Mục <b>Báo hiếu Má</b> cùng các hạng mục đầu tư khác sẽ mở dần khi tiệm lớn mạnh hơn — chạm vào từng thẻ để mở chi tiết bất cứ lúc nào nhé!',
+          en: '<b>Family Goals</b> and more investment options unlock as your shop grows — tap any card here anytime to expand its details!',
+          id: '<b>Berbakti ke Ibu</b> dan peluang investasi lainnya terbuka seiring tokomu berkembang — ketuk kartu mana saja untuk melihat detailnya!',
+        },
+      },
+    ],
+  },
   {
     id: 'unlock_lv5_zalo_bank',
+    category: 'unlock',
     phase: 'shop',
     priority: 45,
     minLevel: 5,
+    avoidBusyRush: true,
     title: {
       vi: 'Mở khóa Cấp 5: Zalo Tiệm & Ngân hàng',
       en: 'Lv.5 Unlock: Shop Zalo & Bank',
@@ -377,10 +759,228 @@ export const GAMEPLAY_TUTORIALS: readonly GameplayTutorialSpec[] = [
     ],
   },
   {
+    id: 'guide_invest_bank',
+    category: 'guide',
+    phase: 'shop',
+    priority: 46,
+    minLevel: 5,
+    avoidBusyRush: true,
+    requiresCondition: 'invest_bank',
+    title: {
+      vi: 'Hướng dẫn Ngân hàng trong Đầu tư',
+      en: 'Investment Guide: Bank Services',
+      id: 'Panduan Investasi: Layanan Bank',
+    },
+    steps: [
+      {
+        id: 'inv_bank_tiem',
+        selector: '[data-panel="tiem"]',
+        mode: 'interact',
+        autoAdvanceOnTiemOpen: true,
+        text: {
+          vi: '<b>Ngân hàng Sen Vàng</b> trong mục Đầu tư đã mở khóa! Bấm vào <b>TIỆM</b> để xem cách gửi tiết kiệm sinh lời hoặc vay vốn xoay vòng nha.',
+          en: '<b>Sen Vang Bank</b> is now open in Investments! Tap <b>SHOP</b> to explore savings interest and business loans.',
+          id: '<b>Bank Sen Vang</b> di menu Investasi sudah aktif! Ketuk <b>TOKO</b> untuk cek tabungan berbunga dan pinjaman usaha.',
+        },
+      },
+      {
+        id: 'inv_bank_tab',
+        selector: '.tiem-tabs [data-tab="invest"]',
+        mode: 'interact',
+        requiresTiemSheet: true,
+        autoAdvanceIfTabActive: 'invest',
+        allowedDialogs: ['.panel-sheet', '.sheet'],
+        text: {
+          vi: 'Chọn tab <b>Đầu tư</b> để mở khu vực Ngân hàng nhé.',
+          en: 'Select the <b>Invest</b> tab to access Bank services.',
+          id: 'Pilih tab <b>Investasi</b> untuk membuka layanan Bank.',
+        },
+      },
+      {
+        id: 'inv_bank_sec',
+        selector: '[data-section="bank"] .iv-sec-head',
+        fallbackSelector: '[data-section="bank"]',
+        mode: 'action_or_ack',
+        requiresTiemSheet: true,
+        closeSheetOnNext: true,
+        allowedDialogs: ['.panel-sheet', '.sheet'],
+        text: {
+          vi: 'Chạm vào <b>Ngân hàng</b> để gửi tiết kiệm nhận lãi đều đặn, vay vốn trả góp và theo dõi <b>điểm tín dụng</b> (điểm càng cao lãi vay càng thấp)!',
+          en: 'Tap the <b>Bank</b> card to open savings books, apply for loans, and track your <b>credit score</b> (higher score = lower interest)!',
+          id: 'Ketuk kartu <b>Bank</b> untuk membuka tabungan, mengajukan pinjaman, dan memantau <b>skor kredit</b> (makin tinggi, bunga makin ringan)!',
+        },
+      },
+    ],
+  },
+  {
+    id: 'guide_invest_premises',
+    category: 'guide',
+    phase: 'shop',
+    priority: 47,
+    minLevel: 4,
+    avoidBusyRush: true,
+    requiresCondition: 'invest_premises',
+    title: {
+      vi: 'Hướng dẫn Mua đứt mặt bằng',
+      en: 'Investment Guide: Buy Premises',
+      id: 'Panduan Investasi: Beli Tempat Usaha',
+    },
+    steps: [
+      {
+        id: 'inv_prem_tiem',
+        selector: '[data-panel="tiem"]',
+        mode: 'interact',
+        autoAdvanceOnTiemOpen: true,
+        text: {
+          vi: 'Tiệm đã đủ điều kiện <b>Mua đứt mặt bằng</b> trong mục Đầu tư! Bấm vào <b>TIỆM</b> để xem cách cắt bỏ tiền thuê mặt bằng mỗi ngày nha.',
+          en: 'You can now <b>Buy Your Premises</b> in Investments! Tap <b>SHOP</b> to see how to eliminate daily rent.',
+          id: 'Kamu sudah bisa <b>Beli Tempat Usaha</b> di Investasi! Ketuk <b>TOKO</b> untuk melihat cara bebas biaya sewa harian.',
+        },
+      },
+      {
+        id: 'inv_prem_tab',
+        selector: '.tiem-tabs [data-tab="invest"]',
+        mode: 'interact',
+        requiresTiemSheet: true,
+        autoAdvanceIfTabActive: 'invest',
+        allowedDialogs: ['.panel-sheet', '.sheet'],
+        text: {
+          vi: 'Chọn tab <b>Đầu tư</b> để xem danh sách mặt bằng có thể mua đứt nhé.',
+          en: 'Select the <b>Invest</b> tab to view premises available to buy outright.',
+          id: 'Pilih tab <b>Investasi</b> untuk melihat daftar tempat yang bisa dibeli permanen.',
+        },
+      },
+      {
+        id: 'inv_prem_sec',
+        selector: '[data-section="premises"] .iv-sec-head',
+        fallbackSelector: '[data-section="premises"]',
+        mode: 'action_or_ack',
+        requiresTiemSheet: true,
+        closeSheetOnNext: true,
+        allowedDialogs: ['.panel-sheet', '.sheet'],
+        text: {
+          vi: 'Chạm vào <b>Mua đứt mặt bằng</b> — sở hữu luôn chỗ bán sẽ giúp bạn khỏi đóng tiền thuê hằng ngày, tiết kiệm cực lớn về lâu dài!',
+          en: 'Tap <b>Buy the Premises</b> — owning your location removes daily rent permanently and pays for itself over time!',
+          id: 'Ketuk <b>Beli Tempat</b> — memiliki lokasi sendiri menghapus biaya sewa harian secara permanen dan sangat hemat jangka panjang!',
+        },
+      },
+    ],
+  },
+  {
+    id: 'guide_invest_orchards',
+    category: 'guide',
+    phase: 'shop',
+    priority: 48,
+    minLevel: 4,
+    avoidBusyRush: true,
+    requiresCondition: 'invest_orchards',
+    title: {
+      vi: 'Hướng dẫn Góp vốn nhà vườn',
+      en: 'Investment Guide: Orchard Shares',
+      id: 'Panduan Investasi: Saham Kebun',
+    },
+    steps: [
+      {
+        id: 'inv_orch_tiem',
+        selector: '[data-panel="tiem"]',
+        mode: 'interact',
+        autoAdvanceOnTiemOpen: true,
+        text: {
+          vi: 'Bạn đã đủ điều kiện <b>Góp vốn nhà vườn</b>! Bấm vào <b>TIỆM</b> để xem cách nhập trái cây tận vườn với giá gốc siêu lời nha.',
+          en: 'You unlocked <b>Orchard Investing</b>! Tap <b>SHOP</b> to see how to source farm-direct fruit at cost.',
+          id: '<b>Investasi Kebun</b> sudah terbuka! Ketuk <b>TOKO</b> untuk melihat cara dapat pasokan buah langsung dari kebun dengan harga modal.',
+        },
+      },
+      {
+        id: 'inv_orch_tab',
+        selector: '.tiem-tabs [data-tab="invest"]',
+        mode: 'interact',
+        requiresTiemSheet: true,
+        autoAdvanceIfTabActive: 'invest',
+        allowedDialogs: ['.panel-sheet', '.sheet'],
+        text: {
+          vi: 'Chọn tab <b>Đầu tư</b> để xem các nhà vườn đang mở góp vốn nhé.',
+          en: 'Select the <b>Invest</b> tab to browse open orchards.',
+          id: 'Pilih tab <b>Investasi</b> untuk melihat kebun yang siap diajak kerja sama.',
+        },
+      },
+      {
+        id: 'inv_orch_sec',
+        selector: '[data-section="orchards"] .iv-sec-head',
+        fallbackSelector: '[data-section="orchards"]',
+        mode: 'action_or_ack',
+        requiresTiemSheet: true,
+        closeSheetOnNext: true,
+        allowedDialogs: ['.panel-sheet', '.sheet'],
+        text: {
+          vi: 'Chạm vào <b>Góp vốn nhà vườn</b> — góp cổ phần để nhận trái cây đúng mùa với giá tận vườn và chia lợi nhuận cực ổn định!',
+          en: 'Tap <b>Orchard Shares</b> — buy shares to receive seasonal farm-direct fruit and steady long-term returns!',
+          id: 'Ketuk <b>Modal Kebun</b> — tanam saham untuk menerima buah musiman langsung dari kebun dan keuntungan stabil!',
+        },
+      },
+    ],
+  },
+  {
+    id: 'guide_invest_care',
+    category: 'guide',
+    phase: 'shop',
+    priority: 49,
+    minLevel: 4,
+    avoidBusyRush: true,
+    requiresCondition: 'invest_care',
+    title: {
+      vi: 'Hướng dẫn Chăm nhân viên lớn',
+      en: 'Investment Guide: Staff Welfare',
+      id: 'Panduan Investasi: Kesejahteraan Staf',
+    },
+    steps: [
+      {
+        id: 'inv_care_tiem',
+        selector: '[data-panel="tiem"]',
+        mode: 'interact',
+        autoAdvanceOnTiemOpen: true,
+        text: {
+          vi: 'Mục <b>Chăm nhân viên lớn</b> trong Đầu tư đã sẵn sàng! Bấm vào <b>TIỆM</b> để xem các phúc lợi giúp nhân viên gắn bó lâu dài nha.',
+          en: '<b>Major Staff Care</b> is ready in Investments! Tap <b>SHOP</b> to explore perks that boost staff loyalty.',
+          id: 'Menu <b>Kesejahteraan Staf</b> di Investasi sudah siap! Ketuk <b>TOKO</b> untuk cek fasilitas peningkat loyalitas karyawan.',
+        },
+      },
+      {
+        id: 'inv_care_tab',
+        selector: '.tiem-tabs [data-tab="invest"]',
+        mode: 'interact',
+        requiresTiemSheet: true,
+        autoAdvanceIfTabActive: 'invest',
+        allowedDialogs: ['.panel-sheet', '.sheet'],
+        text: {
+          vi: 'Chọn tab <b>Đầu tư</b> rồi cuộn xuống mục chăm sóc nhân viên nhé.',
+          en: 'Select the <b>Invest</b> tab and check the staff welfare section.',
+          id: 'Pilih tab <b>Investasi</b> lalu lihat bagian kesejahteraan staf.',
+        },
+      },
+      {
+        id: 'inv_care_sec',
+        selector: '[data-section="care"] .iv-sec-head',
+        fallbackSelector: '[data-section="care"]',
+        mode: 'action_or_ack',
+        requiresTiemSheet: true,
+        closeSheetOnNext: true,
+        allowedDialogs: ['.panel-sheet', '.sheet'],
+        text: {
+          vi: 'Chạm vào <b>Chăm nhân viên lớn</b> để tổ chức du lịch, tất niên, thưởng Tết hoặc mua bảo hiểm — giúp nhân viên vui vẻ, tăng tim và làm việc hiệu quả hơn!',
+          en: 'Tap <b>Major Staff Care</b> for team trips, year-end bonuses, or insurance — boosting morale, hearts, and shop efficiency!',
+          id: 'Ketuk <b>Kesejahteraan Staf</b> untuk liburan tim, bonus tahunan, atau asuransi agar karyawan makin setia dan produktif!',
+        },
+      },
+    ],
+  },
+  {
     id: 'unlock_lv6_branch',
+    category: 'unlock',
     phase: 'shop',
     priority: 50,
     minLevel: 6,
+    avoidBusyRush: true,
     title: {
       vi: 'Mở khóa Cấp 6: Chi nhánh 2',
       en: 'Lv.6 Unlock: Branch #2',
@@ -401,9 +1001,11 @@ export const GAMEPLAY_TUTORIALS: readonly GameplayTutorialSpec[] = [
   },
   {
     id: 'unlock_lv7_vua_pets',
+    category: 'unlock',
     phase: 'shop',
     priority: 55,
     minLevel: 7,
+    avoidBusyRush: true,
     title: {
       vi: 'Mở khóa Cấp 7: Vựa đêm & Thú cưng',
       en: 'Lv.7 Unlock: Night Wholesale & Pets',
@@ -424,9 +1026,11 @@ export const GAMEPLAY_TUTORIALS: readonly GameplayTutorialSpec[] = [
   },
   {
     id: 'unlock_lv8_xuong',
+    category: 'unlock',
     phase: 'shop',
     priority: 60,
     minLevel: 8,
+    avoidBusyRush: true,
     title: {
       vi: 'Mở khóa Cấp 8: Xưởng chế biến',
       en: 'Lv.8 Unlock: Processing Factory',
@@ -453,9 +1057,38 @@ export function getGameplayTutorialById(id: GameplayTutorialId | null | undefine
 }
 
 /**
+ * Evaluates a tutorial's dynamic condition against the current shop state.
+ */
+export function meetsTutorialCondition(
+  tut: GameplayTutorialSpec,
+  ctx: GameplayTutorialContext,
+): boolean {
+  if (!tut.requiresCondition) return true;
+  const inv = ctx.investReady || {};
+  switch (tut.requiresCondition) {
+    case 'not_ready_to_upgrade':
+      return Boolean(ctx.hasNextLevel) && !ctx.canUpgradeNow;
+    case 'ready_to_upgrade':
+      return Boolean(ctx.hasNextLevel) && Boolean(ctx.canUpgradeNow);
+    case 'invest_intro':
+      return Boolean(ctx.investTabVisible) && Boolean(inv.tax || inv.mom || inv.premises || inv.orchards || inv.bank || inv.care);
+    case 'invest_bank':
+      return Boolean(ctx.investTabVisible) && Boolean(inv.bank);
+    case 'invest_premises':
+      return Boolean(ctx.investTabVisible) && Boolean(inv.premises);
+    case 'invest_orchards':
+      return Boolean(ctx.investTabVisible) && Boolean(inv.orchards);
+    case 'invest_care':
+      return Boolean(ctx.investTabVisible) && Boolean(inv.care);
+    default:
+      return true;
+  }
+}
+
+/**
  * Seeds already-passed tutorials on first initialization of an existing save
  * so returning/veteran players are never spammed by old onboarding or past level unlocks.
- * Brand new Day 1 Level 1 players get an empty seed (full onboarding + all future unlocks).
+ * Brand new Day 1 Level 1 players get an empty seed (full onboarding + all future guides).
  */
 export function computeBaselineDoneTutorials(input: {
   day: number;
@@ -483,12 +1116,21 @@ export function computeBaselineDoneTutorials(input: {
     }
   }
 
+  // High-level veteran saves (Lv.4+) already know basic tool/decor buying & reqs
+  if (level >= 4) {
+    seeded.guide_shop_tools_decor_reqs = true;
+  }
+
   return seeded;
 }
 
 /**
  * Picks the single highest-priority eligible gameplay tutorial for the current game state.
- * Returns null if none is eligible or if another tutorial (e.g. Guild tutorial) is active.
+ * Enforces anti-spam rules:
+ * - Never overlaps with Guild tutorial
+ * - Never fires soft/unlock guides while the shop is open with waiting customers
+ * - Caps soft informational guides ('guide' category) to at most 1 per in-game day
+ *   so multiple guides never pile up back-to-back
  */
 export function pickNextGameplayTutorial(ctx: GameplayTutorialContext): GameplayTutorialSpec | null {
   if (!ctx.inGame) return null;
@@ -497,6 +1139,9 @@ export function pickNextGameplayTutorial(ctx: GameplayTutorialContext): Gameplay
   const phase = String(ctx.phase || '');
   const day = Math.max(1, Math.floor(Number(ctx.day) || 1));
   const level = Math.max(1, Math.floor(Number(ctx.level) || 1));
+  const activeCustomers = Math.max(0, Math.floor(Number(ctx.activeCustomerCount) || 0));
+  const lastSoftDay = Math.max(0, Math.floor(Number(ctx.lastSoftGuideDay) || 0));
+  const softBudgetUsedToday = lastSoftDay >= day;
 
   const sorted = [...GAMEPLAY_TUTORIALS].sort((a, b) => a.priority - b.priority);
   for (const tut of sorted) {
@@ -507,10 +1152,71 @@ export function pickNextGameplayTutorial(ctx: GameplayTutorialContext): Gameplay
     if (tut.maxDay !== undefined && day > tut.maxDay) continue;
     // Day 1 Shop onboarding starts before opening the doors (or while still Day 1)
     if (tut.id === 'shop_day1' && ctx.shopOpened) continue;
+    // Never interrupt the player mid-rush when customers are waiting at the counter
+    if (tut.avoidBusyRush && ctx.shopOpened && activeCustomers > 0) continue;
+    // Pace soft guides to at most 1 per in-game day so guides never feel overwhelming
+    if (tut.category === 'guide' && softBudgetUsedToday) continue;
+    if (!meetsTutorialCondition(tut, ctx)) continue;
     return tut;
   }
 
   return null;
+}
+
+/**
+ * Computes responsive spotlight tooltip placement (above/below/inside safe margins)
+ * so tooltips never overflow or clip on narrow mobile, short landscape, or desktop screens.
+ */
+export function computeTooltipLayout(input: {
+  rect: { left: number; top: number; width: number; height: number; right: number; bottom: number };
+  viewportW: number;
+  viewportH: number;
+  noteHeight: number;
+}): {
+  noteW: number;
+  noteLeft: number;
+  noteTop: number;
+  arrowLeftPx: number;
+  arrowDir: 'up' | 'down';
+  maxHeight: number;
+} {
+  const vw = Math.max(240, Math.round(input.viewportW || 390));
+  const vh = Math.max(240, Math.round(input.viewportH || 844));
+  const margin = vw < 360 ? 8 : 12;
+  const noteW = Math.min(292, Math.max(204, vw - margin * 2));
+  const maxHeight = Math.max(108, Math.min(280, vh - margin * 2));
+  const estNoteH = Math.max(92, Math.min(maxHeight, Math.round(input.noteHeight || 108)));
+
+  const spaceAbove = input.rect.top - margin;
+  const spaceBelow = vh - input.rect.bottom - margin;
+  const gap = 16;
+
+  let placeAbove: boolean;
+  if (spaceAbove >= estNoteH + gap) {
+    placeAbove = true;
+  } else if (spaceBelow >= estNoteH + gap) {
+    placeAbove = false;
+  } else {
+    placeAbove = spaceAbove >= spaceBelow;
+  }
+
+  const rawTop = placeAbove
+    ? input.rect.top - estNoteH - gap
+    : input.rect.bottom + gap;
+  const noteTop = Math.max(margin, Math.min(vh - estNoteH - margin, Math.round(rawTop)));
+
+  const targetCx = input.rect.left + input.rect.width / 2;
+  const noteLeft = Math.max(margin, Math.min(vw - noteW - margin, Math.round(targetCx - noteW / 2)));
+  const arrowLeftPx = Math.max(22, Math.min(noteW - 22, Math.round(targetCx - noteLeft)));
+
+  return {
+    noteW,
+    noteLeft,
+    noteTop,
+    arrowLeftPx,
+    arrowDir: placeAbove ? 'down' : 'up',
+    maxHeight,
+  };
 }
 
 /**

@@ -1,17 +1,22 @@
 // ============================================================================
 // GAMEPLAY TUTORIAL HOST — SPOTLIGHT + TOOLTIP + ANTI-CONFLICT COORDINATOR
 // - Reuses the Guild Tutorial parchment spotlight visual language (.ttc-gtut-*)
-// - Guides Day 1 Market, Day 1 Shop, and Level 2–8 Feature Unlocks in vi/en/id
+// - Guides Day 1 Market, Day 1 Shop, Level 2–8 Unlocks, Save/Giftcode/Feedback,
+//   Tools/Decor/Upgrade Conditions, Level-Up Ready, and Investment features
 // - Yields immediately to unexpected dialogs/story events so players never get stuck
+// - Multi-device safe: horizontal + vertical scrollIntoView & clamped tooltip layout
 // ============================================================================
 
 import { isVisibleBlockingElementMetrics } from './guildLogic';
 import {
   GAMEPLAY_TUTORIAL_COOLDOWN_MS,
+  SOFT_TUTORIAL_COOLDOWN_MS,
   type GameplayStepSpec,
   type GameplayTutLang,
   type GameplayTutorialId,
+  type InvestEligibilityFlags,
   computeBaselineDoneTutorials,
+  computeTooltipLayout,
   getGameplayTutorialById,
   pickNextGameplayTutorial,
   shouldYieldGuildTutorialToGameplay,
@@ -33,6 +38,11 @@ export interface GameplayTutRuntime {
   cartCount: number;
   inGame: boolean;
   saveScopeKey: string;
+  activeCustomerCount?: number;
+  hasNextLevel?: boolean;
+  canUpgradeNow?: boolean;
+  investTabVisible?: boolean;
+  investReady?: InvestEligibilityFlags;
   renderText?: (html: string) => any;
   markBuiltInTutorial?: (key: string) => void;
 }
@@ -86,6 +96,7 @@ function pick3(lang: GameplayTutLang, text: { vi: string; en: string; id: string
 interface StoredTutRecord {
   seeded: boolean;
   done: Record<string, boolean>;
+  lastSoftGuideDay?: number;
 }
 
 function loadRecord(saveKey: string): StoredTutRecord | null {
@@ -95,7 +106,12 @@ function loadRecord(saveKey: string): StoredTutRecord | null {
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     if (parsed && typeof parsed === 'object' && parsed.done && typeof parsed.done === 'object') {
-      return { seeded: Boolean(parsed.seeded), done: { ...parsed.done } };
+      const lastSoft = Number(parsed.lastSoftGuideDay);
+      return {
+        seeded: Boolean(parsed.seeded),
+        done: { ...parsed.done },
+        lastSoftGuideDay: Number.isFinite(lastSoft) && lastSoft > 0 ? Math.floor(lastSoft) : 0,
+      };
     }
   } catch {}
   return null;
@@ -115,6 +131,7 @@ function ensureRecord(saveKey: string, day: number, level: number): StoredTutRec
   const merged: StoredTutRecord = {
     seeded: true,
     done: { ...baseline, ...(existing?.done || {}) },
+    lastSoftGuideDay: existing?.lastSoftGuideDay || 0,
   };
   saveRecord(saveKey, merged);
   return merged;
@@ -122,6 +139,10 @@ function ensureRecord(saveKey: string, day: number, level: number): StoredTutRec
 
 export function isGameplayTutorialActive(): boolean {
   return activeTutId !== null;
+}
+
+export function getActiveGameplayTutorialId(): GameplayTutorialId | null {
+  return activeTutId;
 }
 
 export function dismissGameplayTutorialActive(): void {
@@ -142,6 +163,10 @@ export function markGameplayTutorialDone(
   if (!saveKey) return;
   const rec = ensureRecord(saveKey, day, level);
   rec.done[tutId] = true;
+  const spec = getGameplayTutorialById(tutId);
+  if (spec?.category === 'guide') {
+    rec.lastSoftGuideDay = Math.max(rec.lastSoftGuideDay || 0, Math.max(1, Math.floor(day)));
+  }
   saveRecord(saveKey, rec);
   lastCompletedAt = Date.now();
   if (activeTutId === tutId) {
@@ -193,10 +218,30 @@ function measureTarget(el: HTMLElement | null, pad = 6): SpotlightRect | null {
   const vw = window.innerWidth || 360;
   const vh = window.innerHeight || 640;
   if (r.bottom < 0 || r.top > vh || r.right < 0 || r.left > vw) return null;
-  const left = Math.max(2, Math.floor(r.left - pad));
-  const top = Math.max(2, Math.floor(r.top - pad));
-  const right = Math.min(vw - 2, Math.ceil(r.right + pad));
-  const bottom = Math.min(vh - 2, Math.ceil(r.bottom + pad));
+
+  // Clip spotlight rect cleanly inside its scroll container (e.g. .sheet-body or .tabs) if applicable
+  let visLeft = r.left;
+  let visRight = r.right;
+  let visTop = r.top;
+  let visBottom = r.bottom;
+  const scrollHost = el.closest('.sheet-body, .tabs') as HTMLElement | null;
+  if (scrollHost && scrollHost !== el) {
+    const sr = scrollHost.getBoundingClientRect();
+    if (sr.width > 0 && sr.height > 0) {
+      visLeft = Math.max(visLeft, sr.left);
+      visRight = Math.min(visRight, sr.right);
+      visTop = Math.max(visTop, sr.top);
+      visBottom = Math.min(visBottom, sr.bottom);
+    }
+  }
+  if (visRight - visLeft < 8 || visBottom - visTop < 8) return null;
+
+  const left = Math.max(2, Math.floor(visLeft - pad));
+  const top = Math.max(2, Math.floor(visTop - pad));
+  const right = Math.min(vw - 2, Math.ceil(visRight + pad));
+  const maxAllowedH = Math.max(88, Math.floor(vh * 0.54));
+  const rawBottom = Math.min(vh - 2, Math.ceil(visBottom + pad));
+  const bottom = Math.min(rawBottom, top + maxAllowedH);
   const computedRadius = parseFloat(window.getComputedStyle(el).borderRadius || '10') || 10;
   return {
     left,
@@ -240,6 +285,7 @@ function hasUnexpectedBlockingUi(allowedDialogs: string[] = []): boolean {
 
   const blockerSel = [
     '[role="dialog"]',
+    '[role="alertdialog"]',
     '[aria-modal="true"]',
     '.modal-wrap',
     '.ev-wrap',
@@ -313,6 +359,10 @@ function queryStepTarget(step: GameplayStepSpec): HTMLElement | null {
       for (let i = 0; i < list.length; i += 1) {
         const el = list[i];
         if (!(el instanceof HTMLElement)) continue;
+        const cs = window.getComputedStyle(el);
+        if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) <= 0.02) {
+          continue;
+        }
         const r = el.getBoundingClientRect();
         if (r.width > 4 && r.height > 4) return el;
       }
@@ -320,6 +370,41 @@ function queryStepTarget(step: GameplayStepSpec): HTMLElement | null {
     return null;
   };
   return pickVisible(step.selector) || pickVisible(step.fallbackSelector);
+}
+
+function scrollTargetIntoViewBothAxes(target: HTMLElement): void {
+  const vw = window.innerWidth || 360;
+  const vh = window.innerHeight || 640;
+  const r = target.getBoundingClientRect();
+  let needsScroll =
+    r.top < 14 || r.bottom > vh - 14 || r.left < 14 || r.right > vw - 14;
+
+  const scrollHost = target.closest('.sheet-body, .tabs') as HTMLElement | null;
+  if (!needsScroll && scrollHost && scrollHost !== target) {
+    const sr = scrollHost.getBoundingClientRect();
+    if (
+      r.top < sr.top + 6 ||
+      r.bottom > sr.bottom - 6 ||
+      r.left < sr.left + 6 ||
+      r.right > sr.right - 6
+    ) {
+      needsScroll = true;
+    }
+  }
+
+  if (needsScroll) {
+    try {
+      target.scrollIntoView({
+        block: 'center',
+        inline: 'center',
+        behavior: 'instant' as ScrollBehavior,
+      });
+    } catch {
+      try {
+        target.scrollIntoView({ block: 'center', inline: 'center' });
+      } catch {}
+    }
+  }
 }
 
 function renderArrowIcon(U: any, cB: any) {
@@ -338,6 +423,11 @@ function renderGameplayTutorialHost(rt: GameplayTutRuntime) {
   const level = Math.max(1, Math.floor(Number(rt.shopLevel) || 1));
   const shopOpened = Boolean(rt.shopOpened);
   const cartCount = Math.max(0, Math.floor(Number(rt.cartCount) || 0));
+  const activeCustomerCount = Math.max(0, Math.floor(Number(rt.activeCustomerCount) || 0));
+  const hasNextLevel = Boolean(rt.hasNextLevel);
+  const canUpgradeNow = Boolean(rt.canUpgradeNow);
+  const investTabVisible = Boolean(rt.investTabVisible);
+  const investReady: InvestEligibilityFlags = rt.investReady || {};
   const saveKey = String(rt.saveScopeKey || '').trim();
 
   const [, setTick] = I(0);
@@ -348,6 +438,8 @@ function renderGameplayTutorialHost(rt: GameplayTutRuntime) {
   const missingSinceRef = L(0);
   const stepEnteredAtRef = L(0);
   const cartAtStepStartRef = L(0);
+  const levelAtTutStartRef = L(1);
+  const tiemSeenOpenRef = L(false);
   const latestPropsRef = L({
     inGame,
     phase,
@@ -355,9 +447,27 @@ function renderGameplayTutorialHost(rt: GameplayTutRuntime) {
     level,
     shopOpened,
     cartCount,
+    activeCustomerCount,
+    hasNextLevel,
+    canUpgradeNow,
+    investTabVisible,
+    investReady,
     saveKey,
   });
-  latestPropsRef.current = { inGame, phase, day, level, shopOpened, cartCount, saveKey };
+  latestPropsRef.current = {
+    inGame,
+    phase,
+    day,
+    level,
+    shopOpened,
+    cartCount,
+    activeCustomerCount,
+    hasNextLevel,
+    canUpgradeNow,
+    investTabVisible,
+    investReady,
+    saveKey,
+  };
 
   // Subscribe to module-level state changes
   qf(() => {
@@ -389,7 +499,8 @@ function renderGameplayTutorialHost(rt: GameplayTutRuntime) {
       if (!alive || activeTutId !== null) return;
       const cur = latestPropsRef.current;
       if (!cur.inGame || !cur.saveKey) return;
-      if (lastCompletedAt > 0 && Date.now() - lastCompletedAt < GAMEPLAY_TUTORIAL_COOLDOWN_MS) return;
+      const sinceDone = lastCompletedAt > 0 ? Date.now() - lastCompletedAt : Number.POSITIVE_INFINITY;
+      if (sinceDone < GAMEPLAY_TUTORIAL_COOLDOWN_MS) return;
       if (hasUnexpectedBlockingUi([])) return;
 
       const rec = ensureRecord(cur.saveKey, cur.day, cur.level);
@@ -401,8 +512,17 @@ function renderGameplayTutorialHost(rt: GameplayTutRuntime) {
         shopOpened: cur.shopOpened,
         guildTutorialActive: isGuildTutorialActiveNow(),
         doneMap: rec.done,
+        activeCustomerCount: cur.activeCustomerCount,
+        hasNextLevel: cur.hasNextLevel,
+        canUpgradeNow: cur.canUpgradeNow,
+        investTabVisible: cur.investTabVisible,
+        investReady: cur.investReady,
+        lastSoftGuideDay: rec.lastSoftGuideDay,
       });
       if (!next) return;
+
+      // Extra breathing room before starting a soft informational guide
+      if (next.category === 'guide' && sinceDone < SOFT_TUTORIAL_COOLDOWN_MS) return;
 
       // Verify first usable step target is mounted before taking over
       let startIdx = 0;
@@ -428,18 +548,30 @@ function renderGameplayTutorialHost(rt: GameplayTutRuntime) {
       missingSinceRef.current = 0;
       stepEnteredAtRef.current = Date.now();
       cartAtStepStartRef.current = cur.cartCount;
+      levelAtTutStartRef.current = cur.level;
+      tiemSeenOpenRef.current = Boolean(document.querySelector('.tiem-sheet'));
       emitChange();
       notifyOverlaySync();
     };
 
     const t1 = window.setTimeout(tryStart, 650);
-    const iv = window.setInterval(tryStart, 850);
+    const iv = window.setInterval(tryStart, 900);
     return () => {
       alive = false;
       window.clearTimeout(t1);
       window.clearInterval(iv);
     };
-  }, [inGame, saveKey, phase, day, level, shopOpened]);
+  }, [
+    inGame,
+    saveKey,
+    phase,
+    day,
+    level,
+    shopOpened,
+    canUpgradeNow,
+    hasNextLevel,
+    investTabVisible,
+  ]);
 
   const finishActive = (tutId: GameplayTutorialId) => {
     const cur = latestPropsRef.current;
@@ -473,8 +605,14 @@ function renderGameplayTutorialHost(rt: GameplayTutRuntime) {
     let idx = nextIdx;
     while (idx < spec.steps.length) {
       const candidate = spec.steps[idx];
+      if (
+        candidate.autoAdvanceIfTabActive &&
+        document.querySelector(`.tiem-tabs [data-tab="${candidate.autoAdvanceIfTabActive}"].active`)
+      ) {
+        idx += 1;
+        continue;
+      }
       if (candidate.optionalIfMissing && !queryStepTarget(candidate)) {
-        // Double check if crates are truly done or shop already opened
         if (candidate.id === 'sh_arrange' && document.querySelector('.open-sign')) {
           idx += 1;
           continue;
@@ -500,6 +638,18 @@ function renderGameplayTutorialHost(rt: GameplayTutRuntime) {
     emitChange();
   };
 
+  // Allow desktop/keyboard Escape to dismiss active tutorial cleanly so players are never stuck
+  qf(() => {
+    if (!activeTutId) return;
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape' && activeTutId) {
+        finishActive(activeTutId);
+      }
+    };
+    document.addEventListener('keydown', onKeyDown, true);
+    return () => document.removeEventListener('keydown', onKeyDown, true);
+  }, [activeTutId]);
+
   // Live step progression, blocker yielding, and spotlight tracking
   qf(() => {
     if (!activeTutId) {
@@ -521,13 +671,63 @@ function renderGameplayTutorialHost(rt: GameplayTutRuntime) {
         return;
       }
 
+      // Dynamic validity guards for level-up ready & requirements guides
+      if (spec.id === 'guide_level_up_ready') {
+        if (cur.level > levelAtTutStartRef.current) {
+          finishActive(spec.id);
+          return;
+        }
+        if (!cur.canUpgradeNow) {
+          // Player spent money or lost eligibility before upgrading -> dismiss softly so it can trigger again later
+          dismissGameplayTutorialActive();
+          return;
+        }
+      }
+      if (spec.id === 'guide_shop_tools_decor_reqs' && activeStepIdx === 0 && cur.canUpgradeNow) {
+        dismissGameplayTutorialActive();
+        return;
+      }
+
       const step = spec.steps[activeStepIdx];
       if (!step) {
         finishActive(spec.id);
         return;
       }
 
-      // 1. Auto-advance checks for interactive / context-driven steps
+      // 1. Auto-advance checks for TIỆM sheet & tab-driven tutorials
+      const tiemOpen = Boolean(document.querySelector('.tiem-sheet'));
+      if (tiemOpen) {
+        tiemSeenOpenRef.current = true;
+      }
+      if (step.autoAdvanceOnTiemOpen && tiemOpen) {
+        advanceStep(step, spec.id, activeStepIdx + 1);
+        return;
+      }
+      if (step.requiresTiemSheet) {
+        if (!tiemOpen) {
+          const elapsed = Date.now() - stepEnteredAtRef.current;
+          if (tiemSeenOpenRef.current && elapsed > 220) {
+            // Player manually closed the TIỆM sheet -> finish cleanly so they never get trapped
+            finishActive(spec.id);
+            return;
+          }
+          if (!tiemSeenOpenRef.current && elapsed > 1400) {
+            finishActive(spec.id);
+            return;
+          }
+          setRect(null);
+          return;
+        }
+        if (
+          step.autoAdvanceIfTabActive &&
+          document.querySelector(`.tiem-tabs [data-tab="${step.autoAdvanceIfTabActive}"].active`)
+        ) {
+          advanceStep(step, spec.id, activeStepIdx + 1);
+          return;
+        }
+      }
+
+      // 2. Auto-advance checks for Day 1 Market, Day 1 Shop, and Utility popups
       if (spec.id === 'market_day1') {
         const bargainOpen = Boolean(document.querySelector('.mk-bargain-sheet'));
         if (step.id === 'mk_pick_fruit') {
@@ -544,7 +744,6 @@ function renderGameplayTutorialHost(rt: GameplayTutRuntime) {
             if (cur.cartCount > 0) {
               advanceStep(step, spec.id, spec.steps.length - 1);
             } else {
-              // User closed bargain sheet early -> jump cleanly back to pick fruit
               advanceStep(step, spec.id, 1);
             }
             return;
@@ -562,7 +761,6 @@ function renderGameplayTutorialHost(rt: GameplayTutRuntime) {
               advanceStep(step, spec.id, activeStepIdx + 1);
               return;
             }
-            // Deal just happened and sheet is closing in 1.7s -> yield shields cleanly
             setRect(null);
             return;
           }
@@ -570,7 +768,6 @@ function renderGameplayTutorialHost(rt: GameplayTutRuntime) {
             advanceStep(step, spec.id, 1);
             return;
           }
-          // If vendor got angry/walked away inside bargain sheet, yield so player can click retry/close
           if (document.querySelector('.mk-bs-walked, .mk-bs-walked-actions')) {
             setRect(null);
             return;
@@ -613,7 +810,6 @@ function renderGameplayTutorialHost(rt: GameplayTutRuntime) {
             step.selector === '[data-tut="tile-temple"]') &&
           !popOpen
         ) {
-          // If user already tapped the tile (which opens Lottery or Temple) or dismissed #hl-pop
           const elapsed = Date.now() - stepEnteredAtRef.current;
           if (elapsed > 260) {
             finishActive(spec.id);
@@ -622,13 +818,13 @@ function renderGameplayTutorialHost(rt: GameplayTutRuntime) {
         }
       }
 
-      // 2. Yield immediately if an unexpected blocking dialog/story event is visible
+      // 3. Yield immediately if an unexpected blocking dialog/story event/confirm modal is visible
       if (hasUnexpectedBlockingUi(step.allowedDialogs || [])) {
         setRect(null);
         return;
       }
 
-      // 3. Locate and measure target element
+      // 4. Locate and measure target element
       const target = queryStepTarget(step);
       if (!target) {
         if (!missingSinceRef.current) missingSinceRef.current = Date.now();
@@ -636,7 +832,7 @@ function renderGameplayTutorialHost(rt: GameplayTutRuntime) {
         const waitMs = Date.now() - missingSinceRef.current;
         if (step.optionalIfMissing && waitMs > 450) {
           advanceStep(step, spec.id, activeStepIdx + 1);
-        } else if (waitMs > 2600) {
+        } else if (waitMs > 2400) {
           // Never hang waiting forever for a missing element
           advanceStep(step, spec.id, activeStepIdx + 1);
         }
@@ -645,21 +841,11 @@ function renderGameplayTutorialHost(rt: GameplayTutRuntime) {
 
       missingSinceRef.current = 0;
 
-      // Auto-scroll target into view once per step if it sits outside viewport
+      // Auto-scroll target into view (both vertically & horizontally) once per step
       const stepKey = `${spec.id}:${step.id}`;
       if (scrolledStepRef.current !== stepKey) {
         scrolledStepRef.current = stepKey;
-        const r = target.getBoundingClientRect();
-        const vh = window.innerHeight || 640;
-        if (r.top < 12 || r.bottom > vh - 12) {
-          try {
-            target.scrollIntoView({ block: 'center', behavior: 'instant' as ScrollBehavior });
-          } catch {
-            try {
-              target.scrollIntoView({ block: 'center' });
-            } catch {}
-          }
-        }
+        scrollTargetIntoViewBothAxes(target);
       }
 
       const measured = measureTarget(target, 6);
@@ -679,7 +865,7 @@ function renderGameplayTutorialHost(rt: GameplayTutRuntime) {
       window.removeEventListener('resize', sync);
       window.removeEventListener('scroll', sync, true);
     };
-  }, [activeTutId, activeStepIdx, phase, shopOpened, cartCount]);
+  }, [activeTutId, activeStepIdx, phase, shopOpened, cartCount, level, canUpgradeNow]);
 
   // Listen for clicks on target element for action_or_ack steps so tapping the button completes cleanly
   qf(() => {
@@ -694,10 +880,11 @@ function renderGameplayTutorialHost(rt: GameplayTutRuntime) {
       if (!target) return;
       const node = ev.target as Node | null;
       if (node && (node === target || target.contains(node))) {
-        // Advance synchronously in capture phase BEFORE the target's onClick opens
-        // a modal (which calls prepareOpenOverlay -> dismissGameplayTutorialActive).
-        // Do NOT stopPropagation/preventDefault so the button's action still runs.
-        advanceStep(step, spec.id, activeStepIdx + 1);
+        // Complete synchronously in capture phase BEFORE target onClick opens a modal/form.
+        // Do NOT close the sheet when the user intentionally clicked an inside-sheet CTA
+        // (e.g. clicking Báo lỗi/Góp ý, Ngân hàng, or Nâng cấp tiệm).
+        const stepWithoutAutoClose: GameplayStepSpec = { ...step, closeSheetOnNext: false };
+        advanceStep(stepWithoutAutoClose, spec.id, activeStepIdx + 1);
       }
     };
 
@@ -726,18 +913,12 @@ function renderGameplayTutorialHost(rt: GameplayTutRuntime) {
 
   const vw = typeof window !== 'undefined' ? window.innerWidth : 390;
   const vh = typeof window !== 'undefined' ? window.innerHeight : 844;
-  const noteW = Math.min(286, Math.max(220, vw - 24));
-  const estNoteH = Math.max(96, noteHeight);
-  const spaceAbove = rect.top;
-  const spaceBelow = vh - rect.bottom;
-  const placeAbove = spaceAbove >= estNoteH + 24 || (spaceAbove > spaceBelow && spaceAbove >= 110);
-  const noteTop = placeAbove
-    ? clamp(rect.top - estNoteH - 18, 12, vh - estNoteH - 12)
-    : clamp(rect.bottom + 18, 12, vh - estNoteH - 12);
-  const targetCx = rect.left + rect.width / 2;
-  const noteLeft = clamp(Math.round(targetCx - noteW / 2), 12, Math.max(12, vw - noteW - 12));
-  const arrowLeftPx = clamp(Math.round(targetCx - noteLeft), 24, noteW - 24);
-  const arrowDir = placeAbove ? 'down' : 'up';
+  const layout = computeTooltipLayout({
+    rect,
+    viewportW: vw,
+    viewportH: vh,
+    noteHeight,
+  });
 
   const msgHtml = pick3(lang, step.text);
   const totalSteps = spec.steps.length;
@@ -803,9 +984,9 @@ function renderGameplayTutorialHost(rt: GameplayTutRuntime) {
         role: 'dialog',
         'aria-label': pick3(lang, spec.title),
         style: {
-          left: `${noteLeft}px`,
-          top: `${noteTop}px`,
-          width: `${noteW}px`,
+          left: `${layout.noteLeft}px`,
+          top: `${layout.noteTop}px`,
+          width: `${layout.noteW}px`,
           transform: 'rotate(-0.9deg)',
         },
         onPointerDown: (ev: any) => ev.stopPropagation(),
@@ -813,6 +994,10 @@ function renderGameplayTutorialHost(rt: GameplayTutRuntime) {
         children: [
           U('div', {
             class: 'ttc-gtut-msg',
+            style: {
+              maxHeight: `${Math.max(56, layout.maxHeight - 58)}px`,
+              overflowY: 'auto',
+            },
             children: rt.renderText ? rt.renderText(msgHtml) : msgHtml.replace(/<\/?b>/g, ''),
           }),
           U('div', {
@@ -861,8 +1046,8 @@ function renderGameplayTutorialHost(rt: GameplayTutRuntime) {
             ],
           }),
           U('span', {
-            class: `tut-arrow ${arrowDir}`,
-            style: { left: `${arrowLeftPx}px` },
+            class: `tut-arrow ${layout.arrowDir}`,
+            style: { left: `${layout.arrowLeftPx}px` },
             'aria-hidden': 'true',
             children: renderArrowIcon(U, cB),
           }),
@@ -876,6 +1061,7 @@ if (typeof window !== 'undefined') {
   (window as any).__TTC_GAMEPLAY_TUT = {
     renderHost: renderGameplayTutorialHost,
     isActive: isGameplayTutorialActive,
+    getActiveId: getActiveGameplayTutorialId,
     dismiss: dismissGameplayTutorialActive,
     markDone: markGameplayTutorialDone,
     shouldGuildTutorialYield,
