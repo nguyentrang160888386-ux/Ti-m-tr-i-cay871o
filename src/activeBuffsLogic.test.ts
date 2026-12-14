@@ -27,12 +27,13 @@ test('aggregates Guild perks, Golden Hour, Equipment, Pet, Lunar Day, and Reputa
   const guildBuffs = computeGuildActiveBuffs(
     {
       customers: { tier: 2, on: true },
-      patience: { tier: 2, on: true },
-      tip: { tier: 1, on: true },
+      patience: { tier: 2, on: true }, // +2.5% extra order
+      tip: { tier: 1, on: true }, // +1.5% tip
       prep: { tier: 1, on: true },
       reputation: { tier: 2, on: true },
+      gold: { tier: 1, on: false },
     },
-    { startAt: now - 5 * 60 * 1000, endAt: now + 15 * 60 * 1000 },
+    { startAt: now - 5 * 60 * 1000, endAt: now + 15 * 60 * 1000, tier: 1 },
     now
   );
   const report = buildActiveBuffsReport({
@@ -52,6 +53,7 @@ test('aggregates Guild perks, Golden Hour, Equipment, Pet, Lunar Day, and Reputa
         { id: 'reputation', tier: 2 },
       ],
       goldEndAt: now + 15 * 60 * 1000,
+      goldTier: 1,
     },
     equipment: {
       customersMult: 1.1,
@@ -89,10 +91,18 @@ test('aggregates Guild perks, Golden Hour, Equipment, Pet, Lunar Day, and Reputa
   assert.equal(report.groups[0].badgeText, '15:00');
   const tipMetric = report.summaryMetrics.find((m) => m.id === 'sum_tip');
   assert.ok(tipMetric);
-  // +2.5% guild tip rate (0.5% perk + 2% golden hour) + 10% pet = +12.5% -> rounds to +13%
-  assert.match(tipMetric.valueText, /\+13%/);
-  // guild tipAmountMult 1.0375 * pet 1.6 = 1.66 -> ×1.66
-  assert.match(tipMetric.valueText, /×1\.66/);
+  // +4.5% guild tip rate (1.5% perk + 3% golden hour T1) + 10% pet = +14.5% -> rounds to +15%
+  assert.match(tipMetric.valueText, /\+15%/);
+  // guild tipAmountMult 1.0675 * pet 1.6 = 1.708 -> ×1.71
+  assert.match(tipMetric.valueText, /×1\.71/);
+  // Reorder metric combines equipment 15% + guild extra-order 2.5% = 17.5% -> +18%
+  const reorderMetric = report.summaryMetrics.find((m) => m.id === 'sum_reorder');
+  assert.ok(reorderMetric);
+  assert.equal(reorderMetric.valueText, '+18%');
+  const extraOrderRow = report.groups[0].items.find((it) => it.id === 'guild_patience');
+  assert.ok(extraOrderRow);
+  assert.match(extraOrderRow.label, /Mời Thêm Món/);
+  assert.match(extraOrderRow.valueText, /\+2\.5% gọi thêm món/);
 });
 
 test('marks negative weather modifiers as negative without inflating positive buff count', () => {
@@ -151,8 +161,8 @@ test('renders Guild Level passive buff, Golden Hour Tier 5, and paused-buff warn
     },
   });
   assert.equal(report.totalCount, 2); // Golden Hour Tier 5 + Guild Level 10 passive
-  assert.match(report.groups[0].items[0].valueText, /\+8%/);
-  assert.match(report.groups[0].items[0].valueText, /\+4%/);
+  assert.match(report.groups[0].items[0].valueText, /\+18%/);
+  assert.match(report.groups[0].items[0].valueText, /\+9%/);
   assert.match(report.groups[0].items[1].label, /Cấp Hội 10/);
 
   const pausedBuffs = computeGuildActiveBuffs(
@@ -183,10 +193,10 @@ test('formats and summarizes newly active Guild perks (fixed, tax, rev, quality)
   const now = 1_750_000_000_000;
   const guildBuffs = computeGuildActiveBuffs(
     {
-      fixed: { tier: 2, on: true }, // -3% điện nước
-      tax: { tier: 3, on: true }, // -3% thuế
-      rev: { tier: 5, on: true }, // +2.5% doanh thu
-      quality: { tier: 4, on: true }, // +2% chất lượng
+      fixed: { tier: 2, on: true }, // -8% điện nước
+      tax: { tier: 3, on: true }, // -12% thuế
+      rev: { tier: 5, on: true }, // +4% doanh thu
+      quality: { tier: 4, on: true }, // +7% chất lượng
     },
     null,
     now,
@@ -211,14 +221,14 @@ test('formats and summarizes newly active Guild perks (fixed, tax, rev, quality)
   });
 
   const guildItems = report.groups[0].items;
-  assert.ok(guildItems.some((it) => it.id === 'guild_fixed' && it.valueText.includes('−3%')));
-  assert.ok(guildItems.some((it) => it.id === 'guild_tax' && it.valueText.includes('−3%')));
-  assert.ok(guildItems.some((it) => it.id === 'guild_rev' && it.valueText.includes('+2.5%')));
-  assert.ok(guildItems.some((it) => it.id === 'guild_quality' && it.valueText.includes('+2%')));
-  assert.ok(report.summaryMetrics.some((m) => m.id === 'sum_fixed_cut' && m.valueText === '−3%'));
-  assert.ok(report.summaryMetrics.some((m) => m.id === 'sum_tax_cut' && m.valueText === '−3%'));
-  assert.ok(report.summaryMetrics.some((m) => m.id === 'sum_rev_bonus' && m.valueText === '+2.5%'));
-  assert.ok(report.summaryMetrics.some((m) => m.id === 'sum_qual' && m.valueText === '+2%'));
+  assert.ok(guildItems.some((it) => it.id === 'guild_fixed' && it.valueText.includes('−8%')));
+  assert.ok(guildItems.some((it) => it.id === 'guild_tax' && it.valueText.includes('−12%')));
+  assert.ok(guildItems.some((it) => it.id === 'guild_rev' && it.valueText.includes('+4%')));
+  assert.ok(guildItems.some((it) => it.id === 'guild_quality' && it.valueText.includes('+7%')));
+  assert.ok(report.summaryMetrics.some((m) => m.id === 'sum_fixed_cut' && m.valueText === '−8%'));
+  assert.ok(report.summaryMetrics.some((m) => m.id === 'sum_tax_cut' && m.valueText === '−12%'));
+  assert.ok(report.summaryMetrics.some((m) => m.id === 'sum_rev_bonus' && m.valueText === '+4%'));
+  assert.ok(report.summaryMetrics.some((m) => m.id === 'sum_qual' && m.valueText === '+7%'));
 });
 
 

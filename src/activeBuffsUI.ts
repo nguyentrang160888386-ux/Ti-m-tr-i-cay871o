@@ -187,11 +187,13 @@ function collectInputFromGame(props: ActiveBuffsDockProps, lang: BuffLang): Acti
   const gPat = guildBuffs && guildBuffs.patienceMult > 1 ? guildBuffs.patienceMult : 1;
   const gPrep = guildBuffs && guildBuffs.prepSpeedMult > 1 ? guildBuffs.prepSpeedMult : 1;
   const gRep = guildBuffs && guildBuffs.reputationPerDay > 0 ? guildBuffs.reputationPerDay : 0;
+  const gOneMore = guildBuffs && guildBuffs.oneMoreChanceBonus > 0 ? guildBuffs.oneMoreChanceBonus : 0;
 
   const equipCustomersMult = (ygCombined.customersMult || 1) / gCust;
   const equipPatienceMult = (ygCombined.patienceMult || 1) / gPat;
   const equipPrepSpeedMult = (ygCombined.prepSpeedMult || 1) / gPrep;
   const equipRepPerDay = Math.max(0, (ygCombined.reputationPerDay || 0) - gRep);
+  const equipOneMoreChance = Math.max(0, (Number(bgStats.oneMoreChance) || 0) - gOneMore);
 
   // Gather active Shop equipment items (excluding factory-only equip.xuong.* items and superseded tiers)
   const items: ActiveBuffEquipItem[] = [];
@@ -281,7 +283,7 @@ function collectInputFromGame(props: ActiveBuffsDockProps, lang: BuffLang): Acti
       maxEmployeesBonus: Number(ygCombined.maxEmployeesBonus) || 0,
       qualityAdd: baseQuality || maxQualityAdd,
       seats: Number(bgStats.seats) || 0,
-      oneMoreChance: Number(bgStats.oneMoreChance) || 0,
+      oneMoreChance: equipOneMoreChance,
       coldStorage: Boolean(bgStats.coldStorage),
       items,
     },

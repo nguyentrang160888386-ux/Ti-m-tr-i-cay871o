@@ -876,6 +876,12 @@ export async function commitCloudSaveApi(payload: {
     cloudSaveCode?: string;
     cloudRevision?: number;
     cloudSavedAt?: number;
+    guildDelta?: {
+      ptsEarned: number;
+      tasksCompletedNow: number;
+      addDays: number;
+      completedLabels?: string[];
+    } | null;
     httpStatus?: number;
     error?: string;
   }>('/api/save/commit', {
@@ -1611,6 +1617,7 @@ export interface GuildPerkJobItem {
 
 export interface GuildPerksSnapshot {
   fund: number;
+  fundTotal?: number;
   owned: Record<string, { tier: number; on: boolean; slotAt?: number }>;
   jobs?: GuildPerkJobItem[];
   job: GuildPerkJobItem | null;
@@ -1704,6 +1711,14 @@ export interface GuildPendingApp {
   createdAt: number;
 }
 
+export interface GuildUnclaimedGrant {
+  id: string;
+  money: number;
+  fruit: number;
+  label?: string;
+  at: number;
+}
+
 export interface GuildStateResponse extends WorkerBaseResponse {
   exists?: boolean;
   minLevel?: number;
@@ -1726,6 +1741,7 @@ export interface GuildStateResponse extends WorkerBaseResponse {
   donors?: GuildMemberItem[];
   claimableWeeks?: GuildClaimableWeek[];
   claimableRankWeeks?: GuildClaimableRankWeek[];
+  unclaimedGrants?: GuildUnclaimedGrant[];
   lastWeekTop?: GuildLastWeekTopEntry[];
   pendingApps?: GuildPendingApp[];
   serverTime?: number;
@@ -1748,10 +1764,11 @@ export interface GuildChatMessage {
   me?: boolean;
 }
 
-export async function guildStateApi(opts?: { fresh?: boolean; q?: string }): Promise<GuildStateResponse> {
+export async function guildStateApi(opts?: { fresh?: boolean; q?: string; ackGrant?: string }): Promise<GuildStateResponse> {
   const qs = new URLSearchParams();
   if (opts?.fresh) qs.set('fresh', '1');
   if (opts?.q) qs.set('q', opts.q);
+  if (opts?.ackGrant) qs.set('ackGrant', opts.ackGrant);
   const suffix = qs.toString() ? `?${qs.toString()}` : '';
   return callWorker<GuildStateResponse>(`/api/guild/state${suffix}`, {
     method: 'GET',
@@ -1889,11 +1906,13 @@ export async function guildLeaveApi(): Promise<WorkerBaseResponse> {
   });
 }
 
-export async function guildDisbandApi(): Promise<WorkerBaseResponse & { disbanded?: boolean; name?: string }> {
+export async function guildDisbandApi(
+  opts?: { confirmFundLoss?: boolean },
+): Promise<WorkerBaseResponse & { disbanded?: boolean; name?: string; needConfirmFund?: boolean; fund?: number }> {
   return callWorker('/api/guild/disband', {
     method: 'POST',
     auth: 'required',
-    body: {},
+    body: opts?.confirmFundLoss ? { confirmFundLoss: true } : {},
     timeoutMs: 16000,
   });
 }
@@ -1917,6 +1936,7 @@ export async function guildClaimChestApi(
     chestName?: string;
     reward?: { money: number; fruit: number; coins: number };
     coins?: number;
+    grantId?: string;
   }
 > {
   return callWorker('/api/guild/claim-chest', {
@@ -1954,19 +1974,24 @@ export async function guildIntroSeenApi(): Promise<WorkerBaseResponse> {
   });
 }
 
-export async function guildDonateApi(kind: 'xp' | 'fund', amount: number): Promise<
+export async function guildDonateApi(
+  kind: 'xp' | 'fund',
+  amount: number,
+  operationId?: string,
+): Promise<
   WorkerBaseResponse & {
     kind?: 'xp' | 'fund';
     amount?: number;
     ptsGain?: number;
     expGain?: number;
+    deduped?: boolean;
     cloudSync?: { revision: number; savedAt: number } | null;
   }
 > {
   return callWorker('/api/guild/donate', {
     method: 'POST',
     auth: 'required',
-    body: { kind, amount },
+    body: operationId ? { kind, amount, operationId } : { kind, amount },
     timeoutMs: 18000,
   });
 }
@@ -1978,6 +2003,7 @@ export async function guildShopBuyApi(itemId: string): Promise<
     kind?: string;
     grant?: { money?: number; fruit?: number } | null;
     coins?: number;
+    grantId?: string;
   }
 > {
   return callWorker('/api/guild/shop-buy', {
@@ -2010,11 +2036,11 @@ export async function guildPerkVoteApi(perk: string): Promise<WorkerBaseResponse
   });
 }
 
-export async function guildPerkStartApi(perk: string): Promise<WorkerBaseResponse> {
+export async function guildPerkStartApi(perk: string, operationId?: string): Promise<WorkerBaseResponse> {
   return callWorker('/api/guild/perk/start', {
     method: 'POST',
     auth: 'required',
-    body: { perk },
+    body: operationId ? { perk, operationId } : { perk },
     timeoutMs: 16000,
   });
 }
@@ -2038,7 +2064,7 @@ export async function guildPerkSlotApi(perk: string, on: boolean): Promise<Worke
 }
 
 export async function guildGoldScheduleApi(
-  delayMinsOrOpts: number | { delayMins?: number; startAt?: number },
+  delayMinsOrOpts: number | { delayMins?: number; startAt?: number; operationId?: string },
 ): Promise<WorkerBaseResponse> {
   const body =
     typeof delayMinsOrOpts === 'number'

@@ -140,15 +140,15 @@ function getGuildPerkTitle(perkId: GuildPerkId, lang: BuffLang): string {
   if (!p) return perkId;
   if (lang === 'en') {
     const enMap: Record<GuildPerkId, string> = {
-      cool: 'Fruit Mist Cooling',
+      cool: 'Free Iced Tea',
       fixed: 'Utility Contract',
       prep: 'Quick Hands Prep',
       supply: 'Wholesale Co-op',
       tax: 'Guild Accountant',
       customers: 'Street Crier Speaker',
       rev: 'Guild Golden Ledger',
-      tip: 'Saigon Smile',
-      patience: 'Shady Awning',
+      tip: 'Tip Jar',
+      patience: 'Extra Order',
       quality: 'Craft Academy',
       reputation: 'Good Word Spreads',
       build: 'Guild Builders',
@@ -159,15 +159,15 @@ function getGuildPerkTitle(perkId: GuildPerkId, lang: BuffLang): string {
   }
   if (lang === 'id') {
     const idMap: Record<GuildPerkId, string> = {
-      cool: 'Kabut Segar Buah',
+      cool: 'Es Teh Gratis',
       fixed: 'Kontrak Listrik & Air',
       prep: 'Dapur Cekatan',
       supply: 'Belanja Grosir',
       tax: 'Akuntan Grup',
       customers: 'Pengeras Suara',
       rev: 'Buku Emas Grup',
-      tip: 'Senyum Ramah',
-      patience: 'Kanopi Teduh',
+      tip: 'Toples Tip',
+      patience: 'Pesan Tambahan',
       quality: 'Akademi Racik',
       reputation: 'Kabar Baik',
       build: 'Tukang Grup',
@@ -188,8 +188,9 @@ function formatGuildPerkValue(perkId: GuildPerkId, tier: number, lang: BuffLang)
     case 'customers':
       return `+${val}% ${tr(lang, 'khách', 'guests', 'tamu')}`;
     case 'cool':
-    case 'patience':
       return `+${val}% ${tr(lang, 'kiên nhẫn', 'patience', 'sabar')}`;
+    case 'patience':
+      return `+${val}% ${tr(lang, 'gọi thêm món', 'extra order', 'pesan tambah')}`;
     case 'tip':
       return `+${val}% ${tr(lang, 'tỉ lệ tip', 'tip rate', 'peluang tip')} · +${Math.round(val * 1.5)}% ${tr(lang, 'tiền tip', 'tip amt', 'nominal tip')}`;
     case 'prep':
@@ -301,6 +302,7 @@ export function buildActiveBuffsReport(input: ActiveBuffsInput): ActiveBuffsRepo
       if (gb.taxCutPct > 0) totalTaxCutPct += gb.taxCutPct;
       if (gb.revenueBonusPct > 0) totalRevenueBonusPct += gb.revenueBonusPct;
       if (gb.qualityAddBonus > 0) totalQualityAdd += gb.qualityAddBonus;
+      if (gb.oneMoreChanceBonus > 0) totalOneMoreChance += gb.oneMoreChanceBonus;
 
       if (goldHourActive) {
         const gSpec = getGuildGoldTierSpec(goldTier);
@@ -357,8 +359,16 @@ export function buildActiveBuffsReport(input: ActiveBuffsInput): ActiveBuffsRepo
         if (gb.patienceMult > 1.001) {
           guildItems.push({
             id: 'guild_pat',
-            label: getGuildPerkTitle('patience', lang),
+            label: getGuildPerkTitle('cool', lang),
             valueText: `${fmtPctDelta(gb.patienceMult)} ${tr(lang, 'kiên nhẫn', 'patience', 'sabar')}`,
+          });
+          positiveCount++;
+        }
+        if (gb.oneMoreChanceBonus > 0.001) {
+          guildItems.push({
+            id: 'guild_onemore',
+            label: getGuildPerkTitle('patience', lang),
+            valueText: `+${Math.round(gb.oneMoreChanceBonus * 1000) / 10}% ${tr(lang, 'gọi thêm món', 'extra order', 'pesan tambah')}`,
           });
           positiveCount++;
         }

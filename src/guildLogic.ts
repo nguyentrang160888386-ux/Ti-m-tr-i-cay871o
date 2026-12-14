@@ -47,6 +47,7 @@ export const GUILD_KICK_PER_DAY = 5;
 export const GUILD_APPLY_TTL_H = 72;
 export const GUILD_APPLY_TTL_MS = GUILD_APPLY_TTL_H * 3600 * 1000;
 export const GUILD_WORKSHOP_LV2 = 7;
+export const GUILD_DISBAND_MIN = 1000;
 
 export const GUILD_GOLD_HOUR_COST = 600;
 export const GUILD_GOLD_HOUR_DURATION_MS = 60 * 60 * 1000; // 60 phút
@@ -129,7 +130,7 @@ export const GUILD_LEVELS: readonly GuildLevelDef[] = [
     perkSlots: 2,
     workshops: 1,
     title: 'Tân Lập',
-    passiveBuff: { customersPct: 0.5, patiencePct: 0.5, tipPct: 0 },
+    passiveBuff: { customersPct: 1, patiencePct: 1, tipPct: 0.5 },
     unlockNote: 'Tối đa 20 thành viên · Quỹ Hội, 2 ô kỹ năng & Giờ Vàng Bậc 1',
   },
   {
@@ -139,7 +140,7 @@ export const GUILD_LEVELS: readonly GuildLevelDef[] = [
     perkSlots: 2,
     workshops: 1,
     title: 'Xóm Chợ',
-    passiveBuff: { customersPct: 1, patiencePct: 0.5, tipPct: 0.5 },
+    passiveBuff: { customersPct: 1.5, patiencePct: 2, tipPct: 1 },
     unlockNote: 'Tối đa 25 thành viên · Mở Viền Cờ Hội trong Cửa hàng Xu Hội',
   },
   {
@@ -149,7 +150,7 @@ export const GUILD_LEVELS: readonly GuildLevelDef[] = [
     perkSlots: 3,
     workshops: 1,
     title: 'Phố Trái Cây',
-    passiveBuff: { customersPct: 1.5, patiencePct: 1, tipPct: 0.5 },
+    passiveBuff: { customersPct: 2, patiencePct: 3, tipPct: 1.5 },
     unlockNote: 'Tối đa 30 thành viên · Mở 3 ô kỹ năng & Bong bóng "Cờ Hội"',
   },
   {
@@ -159,7 +160,7 @@ export const GUILD_LEVELS: readonly GuildLevelDef[] = [
     perkSlots: 4,
     workshops: 1,
     title: 'Thương Hội',
-    passiveBuff: { customersPct: 2, patiencePct: 1.5, tipPct: 1 },
+    passiveBuff: { customersPct: 2.5, patiencePct: 4, tipPct: 2 },
     unlockNote: 'Tối đa 35 thành viên · Mở 4 ô kỹ năng & Danh hiệu "Trụ Cột Hội"',
   },
   {
@@ -169,7 +170,7 @@ export const GUILD_LEVELS: readonly GuildLevelDef[] = [
     perkSlots: 5,
     workshops: 1,
     title: 'Sài Gòn Phồn Vinh',
-    passiveBuff: { customersPct: 2.5, patiencePct: 2, tipPct: 1.5 },
+    passiveBuff: { customersPct: 3, patiencePct: 5, tipPct: 2.5 },
     unlockNote: 'MỐC · 40 thành viên · 5 ô kỹ năng & Cờ hội đặt trong tiệm',
   },
   {
@@ -179,7 +180,7 @@ export const GUILD_LEVELS: readonly GuildLevelDef[] = [
     perkSlots: 6,
     workshops: 1,
     title: 'Đại Thương Hội',
-    passiveBuff: { customersPct: 3, patiencePct: 2, tipPct: 1.5 },
+    passiveBuff: { customersPct: 3.5, patiencePct: 6, tipPct: 3 },
     unlockNote: 'Tối đa 45 thành viên · Mở 6 ô kỹ năng bật song song',
   },
   {
@@ -189,7 +190,7 @@ export const GUILD_LEVELS: readonly GuildLevelDef[] = [
     perkSlots: 6,
     workshops: 2,
     title: 'Vựa Vàng Nam Bộ',
-    passiveBuff: { customersPct: 3.5, patiencePct: 2.5, tipPct: 2 },
+    passiveBuff: { customersPct: 4, patiencePct: 7, tipPct: 3.5 },
     unlockNote: 'Tối đa 50 thành viên · Mở 2 Xưởng xây song song',
   },
   {
@@ -199,7 +200,7 @@ export const GUILD_LEVELS: readonly GuildLevelDef[] = [
     perkSlots: 7,
     workshops: 2,
     title: 'Hào Khí Chợ Lớn',
-    passiveBuff: { customersPct: 4, patiencePct: 3, tipPct: 2.5 },
+    passiveBuff: { customersPct: 4.5, patiencePct: 8, tipPct: 4 },
     unlockNote: 'Tối đa 55 thành viên · 7 ô kỹ năng & Danh hiệu "Lão Làng Phố Hội"',
   },
   {
@@ -209,7 +210,7 @@ export const GUILD_LEVELS: readonly GuildLevelDef[] = [
     perkSlots: 7,
     workshops: 2,
     title: 'Tinh Hoa Sài Thành',
-    passiveBuff: { customersPct: 4.5, patiencePct: 3.5, tipPct: 3 },
+    passiveBuff: { customersPct: 5, patiencePct: 9, tipPct: 4.5 },
     unlockNote: 'Tối đa 60 thành viên · Nâng kỹ năng Hội bậc 9 toàn diện',
   },
   {
@@ -219,7 +220,7 @@ export const GUILD_LEVELS: readonly GuildLevelDef[] = [
     perkSlots: 8,
     workshops: 2,
     title: 'Huyền Thoại Trái Cây',
-    passiveBuff: { customersPct: 5, patiencePct: 4, tipPct: 3 },
+    passiveBuff: { customersPct: 6, patiencePct: 10, tipPct: 5 },
     unlockNote: 'MỐC · 65 thành viên · Mở trọn bộ 8 ô kỹ năng & bậc 10 tối đa',
   },
 ];
@@ -340,18 +341,18 @@ export interface GuildGoldTierSpec {
   durMin: number;
 }
 
-// 10 bậc Giờ Vàng Hội — chỉ số buff cân bằng dịu nhẹ cho kinh tế Tiệm Bán Trái Cây
+// 10 bậc Giờ Vàng Hội — chuẩn 1:1 theo bản gốc tiemnetco.com
 export const GUILD_GOLD_TIERS: readonly GuildGoldTierSpec[] = [
-  { tier: 1, cost: 600, cdHours: 48, customersPct: 4, tipPct: 2, durMin: 60 },
-  { tier: 2, cost: 650, cdHours: 45, customersPct: 5, tipPct: 2, durMin: 60 },
-  { tier: 3, cost: 750, cdHours: 42, customersPct: 6, tipPct: 3, durMin: 60 },
-  { tier: 4, cost: 850, cdHours: 39, customersPct: 7, tipPct: 3, durMin: 60 },
-  { tier: 5, cost: 950, cdHours: 36, customersPct: 8, tipPct: 4, durMin: 60 },
-  { tier: 6, cost: 1100, cdHours: 33, customersPct: 10, tipPct: 5, durMin: 60 },
-  { tier: 7, cost: 1250, cdHours: 30, customersPct: 11, tipPct: 5, durMin: 60 },
-  { tier: 8, cost: 1400, cdHours: 28, customersPct: 12, tipPct: 6, durMin: 60 },
-  { tier: 9, cost: 1600, cdHours: 26, customersPct: 14, tipPct: 7, durMin: 60 },
-  { tier: 10, cost: 1800, cdHours: 24, customersPct: 15, tipPct: 8, durMin: 60 },
+  { tier: 1, cost: 600, cdHours: 48, customersPct: 6, tipPct: 3, durMin: 60 },
+  { tier: 2, cost: 700, cdHours: 42, customersPct: 9, tipPct: 4, durMin: 60 },
+  { tier: 3, cost: 800, cdHours: 36, customersPct: 12, tipPct: 6, durMin: 60 },
+  { tier: 4, cost: 900, cdHours: 32, customersPct: 15, tipPct: 7, durMin: 60 },
+  { tier: 5, cost: 1000, cdHours: 30, customersPct: 18, tipPct: 9, durMin: 60 },
+  { tier: 6, cost: 1100, cdHours: 28, customersPct: 20, tipPct: 10, durMin: 60 },
+  { tier: 7, cost: 1200, cdHours: 27, customersPct: 23, tipPct: 12, durMin: 60 },
+  { tier: 8, cost: 1400, cdHours: 26, customersPct: 26, tipPct: 13, durMin: 60 },
+  { tier: 9, cost: 1600, cdHours: 25, customersPct: 28, tipPct: 14, durMin: 60 },
+  { tier: 10, cost: 1800, cdHours: 24, customersPct: 30, tipPct: 15, durMin: 60 },
 ];
 
 export function getGuildGoldTierSpec(tier: number): GuildGoldTierSpec {
@@ -396,16 +397,16 @@ export const GUILD_PERKS: readonly GuildPerkDef[] = [
   // --- GIẢM CHI (5 kỹ năng: 4 mở khóa + 1 sắp ra mắt) ---
   {
     id: 'cool',
-    name: 'Phun Sương Trái Cây',
-    shortDesc: 'Giữ quầy trái cây luôn tươi mát, giúp khách đứng chờ kiên nhẫn hơn trong ngày nắng nóng.',
+    name: 'Trà Đá Miễn Phí',
+    shortDesc: 'Mời khách ly trà đá mát lạnh lúc đứng chờ, giúp khách kiên nhẫn hơn trong ngày nắng nóng.',
     group: 'cut',
     cls: 'I',
-    icon: 'fan',
+    icon: 'icedtea',
     maxTier: 10,
     reqLevels: PERK_LVREQ_I,
     costs: PERK_COST_I,
     buildMins: PERK_BUILD_MINS,
-    values: [0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 5, 6],
+    values: [3, 6, 9, 12, 15, 18, 21, 24, 27, 30],
     unit: '% kiên nhẫn',
   },
   {
@@ -419,7 +420,7 @@ export const GUILD_PERKS: readonly GuildPerkDef[] = [
     reqLevels: PERK_LVREQ_I,
     costs: PERK_COST_I,
     buildMins: PERK_BUILD_MINS,
-    values: [1.5, 3, 4.5, 6, 7.5, 9, 10.5, 12, 13.5, 15],
+    values: [4, 8, 12, 16, 20, 24, 28, 32, 36, 40],
     unit: '% điện nước',
   },
   {
@@ -433,7 +434,7 @@ export const GUILD_PERKS: readonly GuildPerkDef[] = [
     reqLevels: PERK_LVREQ_I,
     costs: PERK_COST_I,
     buildMins: PERK_BUILD_MINS,
-    values: [1, 1.5, 2, 2.5, 3.5, 4.5, 5.5, 6.5, 7.5, 8],
+    values: [2.5, 5, 7.5, 10, 12.5, 15, 17.5, 20, 22.5, 25],
     unit: '% tốc độ',
   },
   {
@@ -462,7 +463,7 @@ export const GUILD_PERKS: readonly GuildPerkDef[] = [
     reqLevels: PERK_LVREQ_III,
     costs: PERK_COST_III,
     buildMins: PERK_BUILD_MINS,
-    values: [1, 2, 3, 4, 5, 6, 7.5, 9, 10.5, 12],
+    values: [4, 8, 12, 16, 20, 24, 28, 32, 36, 40],
     unit: '% thuế',
   },
 
@@ -478,7 +479,7 @@ export const GUILD_PERKS: readonly GuildPerkDef[] = [
     reqLevels: PERK_LVREQ_III,
     costs: PERK_COST_III,
     buildMins: PERK_BUILD_MINS,
-    values: [1, 1.5, 2, 2.5, 3.5, 4.5, 5.5, 6.5, 7.5, 8],
+    values: [1.5, 2.5, 3.5, 4.5, 5.5, 6.5, 8, 9, 10.5, 12],
     unit: '% khách',
   },
   {
@@ -492,36 +493,36 @@ export const GUILD_PERKS: readonly GuildPerkDef[] = [
     reqLevels: PERK_LVREQ_III,
     costs: PERK_COST_III,
     buildMins: PERK_BUILD_MINS,
-    values: [0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 5, 6],
+    values: [1, 1.5, 2, 3, 4, 5, 6, 7, 8, 9],
     unit: '% doanh thu',
   },
   {
     id: 'tip',
-    name: 'Nụ Cười Sài Gòn',
-    shortDesc: 'Khách hài lòng hơn, tăng tỉ lệ và giá trị tiền tip khi phục vụ.',
+    name: 'Hũ Tiền Tip',
+    shortDesc: 'Đặt hũ tiền tip trên quầy giúp khách vui tay thưởng tip thường xuyên và hậu hĩnh hơn.',
     group: 'gain',
     cls: 'II',
-    icon: 'smile',
+    icon: 'tipjar',
     maxTier: 10,
     reqLevels: PERK_LVREQ_II,
     costs: PERK_COST_II,
     buildMins: PERK_BUILD_MINS,
-    values: [0.5, 1, 1.5, 2, 2.5, 3, 4, 4.5, 5, 6],
+    values: [1.5, 3, 4.5, 6, 8, 10, 12, 14, 16, 18],
     unit: '% tip',
   },
   {
     id: 'patience',
-    name: 'Mái Hiên Mát Mẻ',
-    shortDesc: 'Khách đứng chờ lâu hơn, ít bỏ về khi tiệm đang đông giờ cao điểm.',
+    name: 'Mời Thêm Món',
+    shortDesc: 'Gợi ý khéo giúp khách tăng tỉ lệ gọi thêm món thứ 2 trong đơn và gọi thêm ly khi ngồi tại quán.',
     group: 'gain',
     cls: 'II',
-    icon: 'umbrella',
+    icon: 'watermelon',
     maxTier: 10,
     reqLevels: PERK_LVREQ_II,
     costs: PERK_COST_II,
     buildMins: PERK_BUILD_MINS,
-    values: [1, 1.5, 2, 2.5, 3, 4, 4.5, 5, 6, 7],
-    unit: '% kiên nhẫn',
+    values: [1.5, 2.5, 3.5, 4.5, 5.5, 6.5, 7.5, 8.5, 9.5, 10.5],
+    unit: '% gọi thêm món',
   },
 
   // --- TĂNG TRƯỞNG (3 kỹ năng: 2 mở khóa + 1 sắp ra mắt) ---
@@ -531,12 +532,12 @@ export const GUILD_PERKS: readonly GuildPerkDef[] = [
     shortDesc: 'Chia sẻ bí quyết chọn quả & pha chế giữa cả hội, nâng chất lượng món làm ra mỗi ngày.',
     group: 'grow',
     cls: 'III',
-    icon: 'book',
+    icon: 'craft_cup',
     maxTier: 10,
     reqLevels: PERK_LVREQ_III,
     costs: PERK_COST_III,
     buildMins: PERK_BUILD_MINS,
-    values: [0.5, 1, 1.5, 2, 2.5, 3, 4, 5, 6, 7],
+    values: [2, 3.5, 5, 7, 9, 11, 13, 15, 17.5, 20],
     unit: '% chất lượng',
   },
   {
@@ -545,12 +546,12 @@ export const GUILD_PERKS: readonly GuildPerkDef[] = [
     shortDesc: 'Mỗi ngày game tiệm tự nhận thêm một lượng Uy Tín cố định.',
     group: 'grow',
     cls: 'II',
-    icon: 'fame',
+    icon: 'laurel_star',
     maxTier: 10,
     reqLevels: PERK_LVREQ_II,
     costs: PERK_COST_II,
     buildMins: PERK_BUILD_MINS,
-    values: [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1],
+    values: [0.3, 0.6, 0.9, 1.2, 1.5, 1.8, 2.1, 2.4, 2.7, 3],
     unit: ' uy tín/ngày',
   },
   {
@@ -573,15 +574,15 @@ export const GUILD_PERKS: readonly GuildPerkDef[] = [
   {
     id: 'gold',
     name: 'Giờ Vàng Hội',
-    shortDesc: 'Chủ hội hẹn một khung 60 phút. Ai vào tiệm đúng giờ được khách đông và tip cao.',
+    shortDesc: 'Chủ hội hẹn một khung 60 phút (20:00 hoặc 21:00, hẹn trước 2–48 giờ). Ai vào tiệm đúng giờ được khách đông và tip cao.',
     group: 'cmd',
     cls: 'II',
-    icon: 'sun',
+    icon: 'gold_clock',
     maxTier: 10,
-    reqLevels: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
-    costs: [0, 800, 1300, 2000, 3000, 4400, 6200, 8600, 12000, 17000],
-    buildMins: [0, 60, 90, 120, 180, 240, 300, 360, 480, 720],
-    values: [4, 5, 6, 7, 8, 10, 11, 12, 14, 15],
+    reqLevels: PERK_LVREQ_II,
+    costs: PERK_COST_II,
+    buildMins: PERK_BUILD_MINS,
+    values: [6, 9, 12, 15, 18, 20, 23, 26, 28, 30],
     unit: '% khách',
     cmd: true,
   },
@@ -796,8 +797,8 @@ export const GUILD_SHOP_ITEMS: readonly GuildShopItemDef[] = [
     id: 'flag_shop',
     kind: 'flag',
     rarity: 'epic',
-    name: 'Cờ hội đặt trong tiệm',
-    desc: 'Treo lá cờ hội ngay trong tiệm trái cây và hiển thị khi bạn bè ghé thăm.',
+    name: 'Cờ Hội Trước Cửa Tiệm',
+    desc: 'Dựng cột cờ mang biểu tượng & màu Hội ngay bên lề đường trước tiệm và hiển thị khi bạn bè ghé thăm.',
     cost: 1500,
     minGuildLevel: 5,
     icon: 'flag_ico',
@@ -971,6 +972,7 @@ export interface GuildActiveBuffs {
   taxCutPct: number;
   revenueBonusPct: number;
   qualityAddBonus: number;
+  oneMoreChanceBonus: number;
   goldHourActive: boolean;
   goldHourEndsAt: number;
   goldHourTier: number;
@@ -989,6 +991,7 @@ export const EMPTY_GUILD_BUFFS: GuildActiveBuffs = Object.freeze({
   taxCutPct: 0,
   revenueBonusPct: 0,
   qualityAddBonus: 0,
+  oneMoreChanceBonus: 0,
   goldHourActive: false,
   goldHourEndsAt: 0,
   goldHourTier: 1,
@@ -1025,6 +1028,31 @@ export function getVnWeekStartMs(nowMs = Date.now()): number {
 
 export function getVnWeekEndMs(nowMs = Date.now()): number {
   return getVnWeekStartMs(nowMs) + 7 * DAY_MS;
+}
+
+/**
+ * Chuyển mã tuần ISO (YYYY-Www) sang timestamp 00:00 Thứ Hai giờ Việt Nam của tuần đó.
+ */
+export function getVnWeekStartMsFromKey(weekKey: string): number {
+  const m = String(weekKey || '').match(/^(\d{4})-W(\d{2})$/);
+  if (!m) return 0;
+  const year = Number(m[1]);
+  const week = Number(m[2]);
+  if (!Number.isFinite(year) || !Number.isFinite(week) || week < 1 || week > 53) return 0;
+  const jan4 = new Date(Date.UTC(year, 0, 4));
+  const jan4Day = jan4.getUTCDay() || 7;
+  const week1MondayUtc = Date.UTC(year, 0, 4 - (jan4Day - 1));
+  return week1MondayUtc + (week - 1) * 7 * DAY_MS - VN_OFFSET_MS;
+}
+
+/**
+ * Hạn sử dụng danh hiệu Top 1-3 BXH Hội tuần: cố định hết Chủ Nhật 23:59:59 giờ VN
+ * của tuần kế tiếp tuần thắng (wonWeekStart + 14 ngày), không kéo dài khi nhận muộn.
+ */
+export function getRankTitleExpiryMsForWeek(weekKey: string, fallbackNowMs = Date.now()): number {
+  const wonStart = getVnWeekStartMsFromKey(weekKey);
+  if (wonStart > 0) return wonStart + 14 * DAY_MS;
+  return getVnWeekStartMs(fallbackNowMs) + 7 * DAY_MS;
 }
 
 export function getEffectiveGuildSize(activeOrMemberCount: number): number {
@@ -1177,7 +1205,7 @@ export function getGuildGoldSlots(nowMs = Date.now(), nextAllowedAt = 0): GuildG
       }
     }
   }
-  return out.slice(0, 4);
+  return out.slice(0, 3);
 }
 
 // ============================================================================
@@ -1380,10 +1408,10 @@ export function computeGuildActiveBuffs(
   const gStart = Math.floor(Number(goldHour?.startAt) || 0);
   const gEnd = Math.floor(Number(goldHour?.endAt) || 0);
   const goldTier = Math.max(
-    1,
-    Math.min(GUILD_GOLD_TIERS.length, Math.floor(Number(goldHour?.tier || ownedPerks?.gold?.tier || 1))),
+    0,
+    Math.min(GUILD_GOLD_TIERS.length, Math.floor(Number(goldHour?.tier || ownedPerks?.gold?.tier || 0))),
   );
-  const goldHourActive = gStart > 0 && gEnd > gStart && nowMs >= gStart && nowMs < gEnd;
+  const goldHourActive = goldTier >= 1 && gStart > 0 && gEnd > gStart && nowMs >= gStart && nowMs < gEnd;
 
   if (!buffsEligible) {
     return {
@@ -1405,6 +1433,7 @@ export function computeGuildActiveBuffs(
   let taxCutPct = 0;
   let revenueBonusPct = 0;
   let qualityPct = 0;
+  let oneMorePct = 0;
 
   // 1. Buff thụ động theo cấp Hội (Lv 1..10)
   if (opts?.guildLevel && opts.guildLevel >= 1) {
@@ -1424,7 +1453,8 @@ export function computeGuildActiveBuffs(
       if (tier <= 0) continue;
       const val = def.values[tier - 1] || 0;
       if (def.id === 'customers') customersPct += val;
-      else if (def.id === 'cool' || def.id === 'patience') patiencePct += val;
+      else if (def.id === 'cool') patiencePct += val;
+      else if (def.id === 'patience') oneMorePct += val;
       else if (def.id === 'tip') tipPct += val;
       else if (def.id === 'prep') prepPct += val;
       else if (def.id === 'reputation') repPerDay += val;
@@ -1453,6 +1483,7 @@ export function computeGuildActiveBuffs(
     taxCutPct: Number(taxCutPct.toFixed(2)),
     revenueBonusPct: Number(revenueBonusPct.toFixed(2)),
     qualityAddBonus: Number((qualityPct / 100).toFixed(4)),
+    oneMoreChanceBonus: Number((oneMorePct / 100).toFixed(4)),
     goldHourActive,
     goldHourEndsAt: goldHourActive ? gEnd : 0,
     goldHourTier: goldTier,
@@ -1599,7 +1630,48 @@ export function normalizeGuildTag(raw: string): string {
     .slice(0, GUILD_TAG_MAX);
 }
 
-export function validateGuildName(raw: string): { ok: boolean; clean: string; reason: '' | 'length' | 'chars' } {
+const GUILD_BAD_WORDS_ACCENTED = [
+  'lồn', 'buồi', 'cặc', 'địt', 'đéo', 'đụ', 'đĩ', 'đỉ',
+] as const;
+
+const GUILD_BAD_WORDS_ASCII = [
+  'ditme', 'duma', 'dmm', 'dm', 'dcm', 'dcmm', 'dkm', 'cuccut', 'vkl', 'vcl', 'vl', 'clm', 'clgt', 'cc', 'cl',
+  'fuck', 'fucking', 'shit', 'bitch', 'asshole', 'nigger', 'faggot', 'cunt', 'dick', 'pussy', 'whore', 'slut', 'porn', 'sex', 'xxx',
+] as const;
+
+const GUILD_BAD_PHRASES_COMPACT = [
+  'ditme', 'duma', 'cailon', 'concac', 'caibuoi', 'concu', 'matlon', 'nhulon',
+  'fuck', 'bitch', 'asshole', 'nigger', 'faggot',
+] as const;
+
+function stripVietnameseDiacritics(raw: string): string {
+  return String(raw || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D');
+}
+
+export function hasGuildBadWord(raw: string): boolean {
+  const nfc = String(raw || '').normalize('NFC').toLowerCase();
+  if (!nfc.trim()) return false;
+  const accentedTokens = nfc.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  for (const tk of accentedTokens) {
+    if ((GUILD_BAD_WORDS_ACCENTED as readonly string[]).includes(tk)) return true;
+  }
+  const plain = stripVietnameseDiacritics(nfc).toLowerCase();
+  const tokens = plain.split(/[^a-z0-9]+/).filter(Boolean);
+  for (const tk of tokens) {
+    if ((GUILD_BAD_WORDS_ASCII as readonly string[]).includes(tk)) return true;
+  }
+  const compact = tokens.join('');
+  for (const w of GUILD_BAD_PHRASES_COMPACT) {
+    if (compact.includes(w)) return true;
+  }
+  return false;
+}
+
+export function validateGuildName(raw: string): { ok: boolean; clean: string; reason: '' | 'length' | 'chars' | 'badword' } {
   const clean = normalizeGuildName(raw);
   const len = Array.from(clean).length;
   if (len < GUILD_NAME_MIN || len > GUILD_NAME_MAX) {
@@ -1608,14 +1680,20 @@ export function validateGuildName(raw: string): { ok: boolean; clean: string; re
   if (!/^[\p{L}\p{N}][\p{L}\p{N} ]*$/u.test(clean)) {
     return { ok: false, clean, reason: 'chars' };
   }
+  if (hasGuildBadWord(clean)) {
+    return { ok: false, clean, reason: 'badword' };
+  }
   return { ok: true, clean, reason: '' };
 }
 
-export function validateGuildTag(raw: string): { ok: boolean; clean: string; reason: '' | 'format' } {
+export function validateGuildTag(raw: string): { ok: boolean; clean: string; reason: '' | 'format' | 'badword' } {
   const clean = String(raw || '').trim().toUpperCase();
   const re = new RegExp(`^[A-Z0-9]{${GUILD_TAG_MIN},${GUILD_TAG_MAX}}$`);
   if (!re.test(clean)) {
     return { ok: false, clean, reason: 'format' };
+  }
+  if (hasGuildBadWord(clean)) {
+    return { ok: false, clean, reason: 'badword' };
   }
   return { ok: true, clean, reason: '' };
 }
@@ -1922,8 +2000,8 @@ export interface GuildSettingsDraft {
   chatEnabled: boolean;
 }
 
-export function canOpenGuildSettings(isAdmin: boolean, hasGuild: boolean, _isLeader = false): boolean {
-  return Boolean(isAdmin && hasGuild);
+export function canOpenGuildSettings(isAdmin: boolean, hasGuild: boolean, isLeader = false): boolean {
+  return Boolean((isAdmin || isLeader) && hasGuild);
 }
 
 export function normalizeGuildDesc(raw: string): string {
@@ -2107,6 +2185,38 @@ export function selectCronGuildPruneBatch(
   const out: string[] = [];
   for (let i = 0; i < limit; i++) {
     out.push(sorted[(startIdx + i) % sorted.length]);
+  }
+  return out;
+}
+
+export interface GuildUnclaimedGrantLike {
+  id: string;
+  money?: number;
+  fruit?: number;
+  label?: string;
+  at?: number;
+}
+
+/**
+ * Lọc các gói quà hội đã chốt trên server nhưng chưa kịp cộng về máy (rớt mạng giữa chừng).
+ */
+export function filterUnappliedGuildGrants<T extends GuildUnclaimedGrantLike>(
+  grants: readonly T[] | null | undefined,
+  appliedIds: ReadonlySet<string> | readonly string[],
+): T[] {
+  if (!Array.isArray(grants) || grants.length === 0) return [];
+  const seen = appliedIds instanceof Set ? appliedIds : new Set(appliedIds);
+  const out: T[] = [];
+  const localIds = new Set<string>();
+  for (const g of grants) {
+    if (!g || typeof g !== 'object') continue;
+    const id = String(g.id || '').trim();
+    if (!id || seen.has(id) || localIds.has(id)) continue;
+    const money = Math.max(0, Math.floor(Number(g.money) || 0));
+    const fruit = Math.max(0, Math.floor(Number(g.fruit) || 0));
+    if (money <= 0 && fruit <= 0) continue;
+    localIds.add(id);
+    out.push(g);
   }
   return out;
 }

@@ -19,6 +19,7 @@ import {
   GUILD_SLOT_COOLDOWN_MS,
   GUILD_TUT_MIN_DAY,
   GUILD_WORKSHOP_LV2,
+  GUILD_DISBAND_MIN,
   buildGuildSettingsPatch,
   canAccessGuildAtLevel,
   canCreateGuild,
@@ -33,6 +34,7 @@ import {
   extractGuildDailyMetricsFromState,
   filterAndSortGuildDirectory,
   filterGuildMembersForSearch,
+  filterUnappliedGuildGrants,
   findGuildRankTitleDef,
   findGuildShopItemDef,
   generateGuildDailyTasks,
@@ -56,11 +58,14 @@ import {
   getHighestUnlockedChestIndex,
   getLateNightGuildSaveDelayMs,
   getLeaveLockRemainMs,
+  getRankTitleExpiryMsForWeek,
   getSlotCooldownRemainMs,
   getVnDayKey,
   getVnWeekEndMs,
   getVnWeekKey,
   getVnWeekStartMs,
+  getVnWeekStartMsFromKey,
+  hasGuildBadWord,
   isValidGuildId,
   isVisibleBlockingElementMetrics,
   mergeGuildVoteCounts,
@@ -104,8 +109,8 @@ test('computeGuildLevelFromXp progresses accurately across levels 1..10 with wor
   assert.equal(getGuildWorkshops(GUILD_WORKSHOP_LV2), 2);
   assert.equal(getGuildWorkshops(10), 2);
 
-  assert.deepEqual(getGuildLevelDef(1).passiveBuff, { customersPct: 0.5, patiencePct: 0.5, tipPct: 0 });
-  assert.deepEqual(getGuildLevelDef(10).passiveBuff, { customersPct: 5, patiencePct: 4, tipPct: 3 });
+  assert.deepEqual(getGuildLevelDef(1).passiveBuff, { customersPct: 1, patiencePct: 1, tipPct: 0.5 });
+  assert.deepEqual(getGuildLevelDef(10).passiveBuff, { customersPct: 6, patiencePct: 10, tipPct: 5 });
 });
 
 test('weekly chest thresholds and coop targets scale safely between 15 and 100 effective members', () => {
@@ -125,42 +130,49 @@ test('weekly chest thresholds and coop targets scale safely between 15 and 100 e
   assert.equal(getCoopRewardPts(20), 4000);
 });
 
-test('computeGuildActiveBuffs aggregates all 11 active perks (including fixed, tax, rev, quality), ignores soon perks, applies level passives & 10-tier Golden Hour', () => {
+test('computeGuildActiveBuffs aggregates all active perks (including converted extra-order skill), ignores soon perks, applies level passives & 10-tier Golden Hour', () => {
   const now = 1_750_000_000_000;
   const buffs = computeGuildActiveBuffs(
     {
-      cool: { tier: 2, on: true }, // +1% patience
-      fixed: { tier: 3, on: true }, // -4.5% fixed cost
-      tax: { tier: 2, on: true }, // -2% income tax
-      customers: { tier: 2, on: true }, // +1.5%
-      rev: { tier: 4, on: true }, // +2% revenue bonus
-      patience: { tier: 3, on: true }, // +2% (total patience +3%)
+      cool: { tier: 2, on: true }, // +6% patience
+      fixed: { tier: 3, on: true }, // -12% fixed cost
+      tax: { tier: 2, on: true }, // -8% income tax
+      customers: { tier: 2, on: true }, // +2.5%
+      rev: { tier: 4, on: true }, // +3% revenue bonus
+      patience: { tier: 3, on: true }, // +3.5% extra order (oneMoreChanceBonus, NOT patienceMult)
       tip: { tier: 1, on: false }, // disabled -> 0
-      prep: { tier: 5, on: true }, // +3.5%
-      quality: { tier: 4, on: true }, // +2% quality (+0.02)
-      reputation: { tier: 2, on: true }, // +0.2
+      prep: { tier: 5, on: true }, // +12.5%
+      quality: { tier: 4, on: true }, // +7% quality (+0.07)
+      reputation: { tier: 2, on: true }, // +0.6
       supply: { tier: 5, on: true }, // soon: true -> ignored
       build: { tier: 5, on: true }, // soon: true -> ignored
       lixi: { tier: 5, on: true }, // soon: true -> ignored
+      gold: { tier: 1, on: false },
     },
-    { startAt: now - 10_000, endAt: now + 50_000 }, // active Golden Hour Tier 1: +4% customers, +2% tip
+    { startAt: now - 10_000, endAt: now + 50_000, tier: 1 }, // active Golden Hour Tier 1: +6% customers, +3% tip
     now,
   );
 
   assert.equal(buffs.goldHourActive, true);
   assert.equal(buffs.goldHourTier, 1);
-  assert.equal(buffs.customersMult, 1.055);
-  assert.equal(buffs.patienceMult, 1.03);
-  assert.equal(buffs.tipChanceBonus, 0.02);
-  assert.equal(buffs.tipAmountMult, 1.03);
-  assert.equal(buffs.prepSpeedMult, 1.035);
-  assert.equal(buffs.reputationPerDay, 0.2);
-  assert.equal(buffs.fixedCostCutPct, 4.5);
-  assert.equal(buffs.taxCutPct, 2);
-  assert.equal(buffs.revenueBonusPct, 2);
-  assert.equal(buffs.qualityAddBonus, 0.02);
+  assert.equal(buffs.customersMult, 1.085); // 1 + (2.5 + 6)/100
+  assert.equal(buffs.patienceMult, 1.06); // only cool (+6%), patience perk moved to oneMoreChanceBonus
+  assert.equal(buffs.oneMoreChanceBonus, 0.035); // patience tier 3 -> +3.5% extra order
+  assert.equal(buffs.tipChanceBonus, 0.03);
+  assert.equal(buffs.tipAmountMult, 1.045);
+  assert.equal(buffs.prepSpeedMult, 1.125);
+  assert.equal(buffs.reputationPerDay, 0.6);
+  assert.equal(buffs.fixedCostCutPct, 12);
+  assert.equal(buffs.taxCutPct, 8);
+  assert.equal(buffs.revenueBonusPct, 3);
+  assert.equal(buffs.qualityAddBonus, 0.07);
 
-  // With Guild Level 10 passive (+5% cust, +4% pat, +3% tip) & Golden Hour Tier 10 (+15% cust, +8% tip)
+  // Locked Golden Hour (tier 0) does not activate even with timestamps
+  const lockedGold = computeGuildActiveBuffs({}, { startAt: now - 10_000, endAt: now + 50_000 }, now);
+  assert.equal(lockedGold.goldHourTier, 0);
+  assert.equal(lockedGold.goldHourActive, false);
+
+  // With Guild Level 10 passive (+6% cust, +10% pat, +5% tip) & Golden Hour Tier 10 (+30% cust, +15% tip)
   const lv10Gold10 = computeGuildActiveBuffs(
     { gold: { tier: 10, on: false } },
     { startAt: now - 10_000, endAt: now + 50_000, tier: 10 },
@@ -168,13 +180,13 @@ test('computeGuildActiveBuffs aggregates all 11 active perks (including fixed, t
     { guildLevel: 10, buffsEligible: true },
   );
   assert.equal(lv10Gold10.goldHourTier, 10);
-  assert.equal(lv10Gold10.customersMult, 1.2); // 1 + (5 + 15)/100
-  assert.equal(lv10Gold10.patienceMult, 1.04);
-  assert.equal(lv10Gold10.tipChanceBonus, 0.11); // (3 + 8)/100
+  assert.equal(lv10Gold10.customersMult, 1.36); // 1 + (6 + 30)/100
+  assert.equal(lv10Gold10.patienceMult, 1.1);
+  assert.equal(lv10Gold10.tipChanceBonus, 0.2); // (5 + 15)/100
 
   // Paused buffs when ineligible (week 2+ with < 150 prev week pts)
   const paused = computeGuildActiveBuffs(
-    { customers: { tier: 5, on: true }, fixed: { tier: 5, on: true }, tax: { tier: 5, on: true }, rev: { tier: 5, on: true }, quality: { tier: 5, on: true } },
+    { customers: { tier: 5, on: true }, fixed: { tier: 5, on: true }, tax: { tier: 5, on: true }, rev: { tier: 5, on: true }, quality: { tier: 5, on: true }, patience: { tier: 5, on: true } },
     { startAt: now - 10_000, endAt: now + 50_000, tier: 5 },
     now,
     { guildLevel: 10, buffsEligible: false, buffBlockReason: 'prev_week_pts' },
@@ -186,6 +198,7 @@ test('computeGuildActiveBuffs aggregates all 11 active perks (including fixed, t
   assert.equal(paused.taxCutPct, 0);
   assert.equal(paused.revenueBonusPct, 0);
   assert.equal(paused.qualityAddBonus, 0);
+  assert.equal(paused.oneMoreChanceBonus, 0);
   assert.equal(paused.goldHourActive, false);
 
   // Expired Golden Hour does not apply
@@ -193,6 +206,47 @@ test('computeGuildActiveBuffs aggregates all 11 active perks (including fixed, t
   assert.equal(expired.goldHourActive, false);
   assert.equal(expired.customersMult, 1);
   assert.equal(expired.tipChanceBonus, 0);
+});
+
+test('max-stacked Guild Lv10 + all Tier 10 perks + Golden Hour T10 stay strictly below every game ceiling and preserve upgrade costs', () => {
+  const now = 1_750_000_000_000;
+  const maxOwned: Record<string, { tier: number; on: boolean }> = {};
+  for (const def of GUILD_PERKS) {
+    assert.equal(def.values.length, def.maxTier);
+    for (let i = 1; i < def.values.length; i++) {
+      assert.ok(def.values[i] > def.values[i - 1], `${def.id} tier ${i + 1} must be strictly greater than tier ${i}`);
+    }
+    maxOwned[def.id] = { tier: def.maxTier, on: !def.cmd && !def.soon };
+  }
+  const maxBuffs = computeGuildActiveBuffs(
+    maxOwned,
+    { startAt: now - 10_000, endAt: now + 50_000, tier: 10 },
+    now,
+    { guildLevel: 10, buffsEligible: true },
+  );
+
+  // Hard ceiling checks matching src/game.js caps in max-stacked endgame (Rep 100 + Shiba + full equipment)
+  assert.ok(maxBuffs.fixedCostCutPct < 50, 'fixedCostCutPct must stay below 50% hard cap');
+  assert.ok(maxBuffs.taxCutPct < 50, 'taxCutPct must stay below 50% hard cap');
+  assert.ok(maxBuffs.revenueBonusPct < 30, 'revenueBonusPct must stay below 30% hard cap');
+  // Tip probability ceiling: Rep 100 craft base (0.35) + Shiba (0.15) + Guild Lv10 + Tip T10 + Gold T10 < 1.00
+  assert.ok(0.35 + 0.15 + maxBuffs.tipChanceBonus < 1.0, 'max stacked tip chance must stay below 100%');
+  // Second-item ceiling: Rep 100 base (0.35) + guild oneMoreChanceBonus < 0.90
+  assert.ok(0.35 + maxBuffs.oneMoreChanceBonus < 0.9, 'max stacked second-item chance must stay below 90%');
+  // Dine-in reorder ceiling: full equipment vg(0.38, 0.45) + guild oneMoreChanceBonus < 0.95
+  const eqOneMore = 0.45 * (1 - Math.exp(-0.38 / 0.45));
+  assert.ok(eqOneMore + maxBuffs.oneMoreChanceBonus < 0.95, 'max stacked dine-in reorder must stay below 95%');
+  // Quality saturation ceiling: vg(0.15 + qualityAddBonus, 0.15) < 0.15
+  const eqPlusGuildQuality = 0.15 * (1 - Math.exp(-(0.15 + maxBuffs.qualityAddBonus) / 0.15));
+  assert.ok(eqPlusGuildQuality < 0.15, 'quality bonus must stay strictly below 0.15 cap');
+
+  // Verify upgrade costs remain completely untouched
+  assert.equal(getGuildPerkCost('cool', 0), 300);
+  assert.equal(getGuildPerkCost('cool', 9), 14000);
+  assert.equal(getGuildPerkCost('patience', 0), 450);
+  assert.equal(getGuildPerkCost('patience', 9), 19000);
+  assert.equal(getGuildPerkCost('customers', 0), 650);
+  assert.equal(getGuildPerkCost('customers', 9), 26000);
 });
 
 test('24h leave lock, 72h slot cooldown, and 15m/70% perk cancel refund work accurately', () => {
@@ -313,22 +367,30 @@ test('generateGuildDailyTasks and computeGuildDailyMetricDeltas produce determin
   assert.equal(deltas.goodDays, 1);
 });
 
-test('Golden Hour 10 tiers and 20:00/21:00 VN evening slots respect 2h..48h window and cooldown', () => {
+test('Golden Hour 10 tiers (1:1 tiemnetco.com), Tier 1 unlock requirement, and 20:00/21:00 VN evening slots', () => {
   assert.equal(GUILD_GOLD_TIERS.length, 10);
   assert.equal(getGuildGoldTierSpec(1).cost, 600);
   assert.equal(getGuildGoldTierSpec(1).cdHours, 48);
-  assert.equal(getGuildGoldTierSpec(1).customersPct, 4);
-  assert.equal(getGuildGoldTierSpec(1).tipPct, 2);
-  assert.equal(getGuildGoldTierSpec(5).customersPct, 8);
-  assert.equal(getGuildGoldTierSpec(5).cdHours, 36);
-  assert.equal(getGuildGoldTierSpec(10).customersPct, 15);
-  assert.equal(getGuildGoldTierSpec(10).tipPct, 8);
+  assert.equal(getGuildGoldTierSpec(1).customersPct, 6);
+  assert.equal(getGuildGoldTierSpec(1).tipPct, 3);
+  assert.equal(getGuildGoldTierSpec(5).cost, 1000);
+  assert.equal(getGuildGoldTierSpec(5).customersPct, 18);
+  assert.equal(getGuildGoldTierSpec(5).tipPct, 9);
+  assert.equal(getGuildGoldTierSpec(5).cdHours, 30);
+  assert.equal(getGuildGoldTierSpec(10).cost, 1800);
+  assert.equal(getGuildGoldTierSpec(10).customersPct, 30);
+  assert.equal(getGuildGoldTierSpec(10).tipPct, 15);
   assert.equal(getGuildGoldTierSpec(10).cdHours, 24);
 
-  // 2026-12-16 14:00 VN = 07:00 UTC -> Today 20:00 & 21:00 and Tomorrow 20:00 & 21:00 are all in 2h..48h
+  // Unlocking Tier 1 requires Guild Level 2, Class II cost (450), and 30 min build time
+  assert.equal(getGuildPerkLevelReq('gold', 0), 2);
+  assert.equal(getGuildPerkCost('gold', 0), 450);
+  assert.equal(getGuildPerkBuildMins('gold', 0), 30);
+
+  // 2026-12-16 14:00 VN = 07:00 UTC -> max 3 slots (Today 20:00, Today 21:00, Tomorrow 20:00)
   const nowVn14 = Date.parse('2026-12-16T07:00:00Z');
   const slots = getGuildGoldSlots(nowVn14, 0);
-  assert.equal(slots.length, 4);
+  assert.equal(slots.length, 3);
   assert.equal(slots[0].labelVi, 'Hôm nay 20:00');
   assert.equal(slots[1].labelVi, 'Hôm nay 21:00');
   assert.equal(slots[2].labelVi, 'Ngày mai 20:00');
@@ -336,7 +398,10 @@ test('Golden Hour 10 tiers and 20:00/21:00 VN evening slots respect 2h..48h wind
   // If cooldown ends at Today 20:30 VN, Today 20:00 is filtered out
   const cdUntil = slots[0].startAt + 30 * 60 * 1000;
   const slotsAfterCd = getGuildGoldSlots(nowVn14, cdUntil);
+  assert.equal(slotsAfterCd.length, 3);
   assert.equal(slotsAfterCd[0].labelVi, 'Hôm nay 21:00');
+  assert.equal(slotsAfterCd[1].labelVi, 'Ngày mai 20:00');
+  assert.equal(slotsAfterCd[2].labelVi, 'Ngày mai 21:00');
 });
 
 test('14 Guild perks (11 active + 3 soon, 10 tiers), 4 donor titles, and 5 cosmetic + 4 utility + legacy shop items resolve cleanly', () => {
@@ -664,9 +729,9 @@ test('getLateNightGuildSaveDelayMs schedules 23:50:00-23:58:30 VN before cutoff 
   assert.equal(sLate.delayMs, 30_000 + (24 * 3600_000 - 600_000));
 });
 
-test('canOpenGuildSettings allows admin only when in a guild and buildGuildSettingsPatch diffs cleanly', () => {
+test('canOpenGuildSettings allows leader or admin when in a guild and buildGuildSettingsPatch diffs cleanly', () => {
   assert.equal(canOpenGuildSettings(false, true, false), false);
-  assert.equal(canOpenGuildSettings(false, true, true), false);
+  assert.equal(canOpenGuildSettings(false, true, true), true);
   assert.equal(canOpenGuildSettings(true, false, true), false);
   assert.equal(canOpenGuildSettings(false, false, false), false);
   assert.equal(canOpenGuildSettings(true, true, false), true);
@@ -967,6 +1032,55 @@ test('shouldResetGuildDayTaskBase detects shop reset / New Game and zeros out st
   };
   assert.equal(shouldResetGuildDayTaskBase(highShopBase, sameDayLowerServed), true);
 });
+
+test('hasGuildBadWord and guild name/tag validators block profanity while allowing clean Vietnamese names', () => {
+  assert.equal(GUILD_DISBAND_MIN, 1000);
+  assert.equal(hasGuildBadWord('Hội Trái Cây Sài Gòn'), false);
+  assert.equal(hasGuildBadWord('Phố Chợ Lớn 99'), false);
+  assert.equal(hasGuildBadWord('Vựa Bưởi Năm Roi'), false);
+  assert.equal(hasGuildBadWord('Các Chủ Tiệm Xoài Dẻo'), false);
+  assert.equal(hasGuildBadWord('địt mẹ cả hội'), true);
+  assert.equal(hasGuildBadWord('Hội VCL quá'), true);
+  assert.equal(hasGuildBadWord('FuckYou'), true);
+
+  assert.deepEqual(validateGuildName('Hội Xoài Cát'), { ok: true, clean: 'Hội Xoài Cát', reason: '' });
+  assert.equal(validateGuildName('Hội ĐM 123').ok, false);
+  assert.equal(validateGuildName('Hội ĐM 123').reason, 'badword');
+  assert.equal(validateGuildTag('XOAI').ok, true);
+  assert.equal(validateGuildTag('VCL').ok, false);
+  assert.equal(validateGuildTag('VCL').reason, 'badword');
+});
+
+test('getVnWeekStartMsFromKey and getRankTitleExpiryMsForWeek anchor Top 1-3 title expiry to won week + 14 days', () => {
+  // 2026-W50 starts Monday 2026-12-07 00:00:00 ICT = 2026-12-06T17:00:00Z
+  const monW50 = Date.parse('2026-12-06T17:00:00Z');
+  assert.equal(getVnWeekKey(monW50), '2026-W50');
+  assert.equal(getVnWeekStartMsFromKey('2026-W50'), monW50);
+  assert.equal(getRankTitleExpiryMsForWeek('2026-W50'), monW50 + 14 * 86400 * 1000);
+  // Late claim on Thursday of next week still expires at the exact same Sunday 23:59:59 VN
+  const thuW51 = monW50 + 10 * 86400 * 1000;
+  assert.equal(getRankTitleExpiryMsForWeek('2026-W50', thuW51), monW50 + 14 * 86400 * 1000);
+  assert.equal(getVnWeekStartMsFromKey('invalid'), 0);
+});
+
+test('filterUnappliedGuildGrants deduplicates already-applied or zero-value recovery grants', () => {
+  const grants = [
+    { id: 'chest_2026-W50_1', money: 150000, fruit: 30 },
+    { id: 'chest_2026-W50_1', money: 150000, fruit: 30 }, // duplicate in payload
+    { id: 'shop_util_2', money: 0, fruit: 50 },
+    { id: 'already_done', money: 500000, fruit: 0 },
+    { id: 'zero_grant', money: 0, fruit: 0 },
+  ];
+  const applied = new Set(['already_done']);
+  const out = filterUnappliedGuildGrants(grants, applied);
+  assert.equal(out.length, 2);
+  assert.deepEqual(
+    out.map((g) => g.id),
+    ['chest_2026-W50_1', 'shop_util_2'],
+  );
+  assert.deepEqual(filterUnappliedGuildGrants([], applied), []);
+});
+
 
 
 

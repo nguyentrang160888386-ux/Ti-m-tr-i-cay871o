@@ -57,6 +57,7 @@ import {
   GUILD_WEEKLY_DONATE_CAP,
   GUILD_WEEKLY_FUND_CAP,
   GUILD_WORKSHOP_LV2,
+  GUILD_DISBAND_MIN,
   EMPTY_GUILD_BUFFS,
   buildGuildSettingsPatch,
   canAccessGuildAtLevel,
@@ -68,6 +69,7 @@ import {
   computePerkCancelRefund,
   filterAndSortGuildDirectory,
   filterGuildMembersForSearch,
+  filterUnappliedGuildGrants,
   findGuildShopItemDef,
   generateGuildDailyTasks,
   getChestTargetPts,
@@ -90,6 +92,7 @@ import {
   getVnDayKey,
   getVnWeekEndMs,
   getVnWeekKey,
+  hasGuildBadWord,
   normalizeGuildDesc,
   normalizeGuildName,
   normalizeGuildTag,
@@ -108,6 +111,7 @@ import {
 } from './guildLogic';
 import {
   chestSpriteUrl,
+  drawStreetGuildFlag,
   flagSpriteUrl,
   frameFlagUrl,
   iconSpriteUrl,
@@ -154,6 +158,7 @@ import {
   type GuildMemberItem,
   type GuildRankTitleSnapshot,
   type GuildStateResponse,
+  type GuildUnclaimedGrant,
 } from './workerApi';
 import { getTrustedFruitCount, grantTrustedFruit, spendTrustedFruit } from './homeUI';
 import {
@@ -196,6 +201,8 @@ type SubView = 'main' | 'shop' | 'apps' | 'rename' | 'create' | 'settings';
 const SNAP_KEY_PREFIX = 'ttc_guild_snap_v1:';
 const SEEN_CHAT_PREFIX = 'ttc_guild_seen_chat:';
 const SEEN_NEWS_PREFIX = 'ttc_guild_seen_news:';
+const REWARD_APPLIED_PREFIX = 'ttc_guild_reward_applied_v1:';
+const REWARD_ACK_PREFIX = 'ttc_guild_reward_ack_v1:';
 const VN_OFFSET_MS = 7 * 3600 * 1000;
 const DAY_MS = 86400 * 1000;
 
@@ -244,16 +251,16 @@ const PERK_I18N: Record<
   }
 > = {
   cool: {
-    ico: 'fan',
+    ico: 'icedtea',
     cls: 'I',
     group: 'cut',
     sign: '+',
-    name: ['Phun Sương Trái Cây', 'Fruit Mist Cooling', 'Kabut Segar Buah'],
+    name: ['Trà Đá Miễn Phí', 'Free Iced Tea', 'Es Teh Gratis'],
     unit: ['% kiên nhẫn', '% patience', '% sabar'],
     desc: [
-      'Giữ quầy trái cây luôn tươi mát, giúp khách đứng chờ kiên nhẫn hơn trong ngày nắng nóng.',
-      'Keeps fruit stalls cool and fresh so customers wait more patiently.',
-      'Menjaga buah tetap segar agar pelanggan lebih sabar menunggu.',
+      'Mời khách ly trà đá mát lạnh lúc đứng chờ, giúp khách kiên nhẫn hơn trong ngày nắng nóng.',
+      'Serves waiting guests a cool glass of iced tea so they wait more patiently.',
+      'Sajikan es teh segar gratis agar pelanggan makin sabar menunggu.',
     ],
   },
   fixed: {
@@ -335,33 +342,33 @@ const PERK_I18N: Record<
     ],
   },
   tip: {
-    ico: 'smile',
+    ico: 'tipjar',
     cls: 'II',
     group: 'gain',
     sign: '+',
-    name: ['Nụ Cười Sài Gòn', 'Warm Smile', 'Senyum Ramah'],
+    name: ['Hũ Tiền Tip', 'Tip Jar', 'Toples Tip'],
     unit: ['% tip', '% tip', '% tip'],
     desc: [
-      'Khách hài lòng hơn, tăng tỉ lệ và giá trị tiền tip khi phục vụ.',
-      'Happier guests leave tips more often and in bigger amounts.',
-      'Pelanggan lebih senang, peluang & jumlah tip ikut naik.',
+      'Đặt hũ tiền tip xinh xắn trên quầy, giúp khách vui tay thưởng tip thường xuyên và hậu hĩnh hơn.',
+      'A charming counter tip jar encourages happy guests to tip more often and more generously.',
+      'Toples tip menarik di meja kasir membuat pelanggan lebih sering & royal memberi tip.',
     ],
   },
   patience: {
-    ico: 'umbrella',
+    ico: 'watermelon',
     cls: 'II',
     group: 'gain',
     sign: '+',
-    name: ['Mái Hiên Mát Mẻ', 'Shady Awning', 'Kanopi Teduh'],
-    unit: ['% kiên nhẫn', '% patience', '% sabar'],
+    name: ['Mời Thêm Món', 'Extra Order', 'Pesan Tambahan'],
+    unit: ['% gọi thêm món', '% extra order', '% pesan tambah'],
     desc: [
-      'Khách đứng chờ lâu hơn, ít bỏ về khi tiệm đang đông giờ cao điểm.',
-      'Customers wait longer in line and rarely walk out during rush hour.',
-      'Pelanggan lebih sabar mengantre dan jarang pergi saat jam ramai.',
+      'Gợi ý khéo giúp khách tăng tỉ lệ gọi thêm món thứ 2 trong đơn và gọi thêm ly khi ngồi tại quán.',
+      'Boosts the chance customers add a 2nd dish to their order or reorder another drink while seated.',
+      'Meningkatkan peluang pelanggan menambah menu ke-2 atau memesan minuman lagi saat duduk.',
     ],
   },
   quality: {
-    ico: 'book',
+    ico: 'craft_cup',
     cls: 'III',
     group: 'grow',
     sign: '+',
@@ -374,7 +381,7 @@ const PERK_I18N: Record<
     ],
   },
   reputation: {
-    ico: 'fame',
+    ico: 'laurel_star',
     cls: 'II',
     group: 'grow',
     sign: '+',
@@ -400,7 +407,7 @@ const PERK_I18N: Record<
     ],
   },
   gold: {
-    ico: 'sun',
+    ico: 'gold_clock',
     cls: 'II',
     group: 'cmd',
     sign: '+',
@@ -498,9 +505,9 @@ const SHOP_ITEM_I18N: Record<string, { name: [string, string, string]; desc: [st
   flag_shop: {
     name: ['Cờ Hội Trước Cửa Tiệm', 'Shopfront Guild Flag', 'Bendera Depan Toko'],
     desc: [
-      'Dựng cột cờ mang biểu tượng & màu Hội khi người khác tới Thăm Tiệm.',
-      'Displays your Guild flag & emblem when friends visit your shop.',
-      'Memajang bendera & lambang Grup saat teman mengunjungi tokomu.',
+      'Dựng cột cờ mang biểu tượng & màu Hội ngay bên lề đường trước tiệm (hiển thị cả khi bạn bè tới Thăm Tiệm).',
+      'Plants your waving Guild flagpole right on your shop sidewalk (also visible when friends visit).',
+      'Memasang tiang bendera Grup di trotoar depan toko (juga tampil saat teman berkunjung).',
     ],
   },
   badge_laolang: {
@@ -585,6 +592,230 @@ const modalSubs = new Set<(st: GuildModalState) => void>();
 let activeUid = '';
 let cachedSnap: GuildStateResponse | null = null;
 let cachedAt = 0;
+let serverClockOffsetMs = 0;
+let latestNotifyFn: ((msg: string, kind?: string, ms?: number) => void) | null = null;
+const hydratedUids = new Set<string>();
+const hydratingUids = new Set<string>();
+
+function syncServerClock(serverTime?: number): void {
+  const st = Number(serverTime) || 0;
+  if (st > 1e12) {
+    serverClockOffsetMs = st - Date.now();
+  }
+}
+
+function serverNow(): number {
+  return Date.now() + serverClockOffsetMs;
+}
+
+function makeGuildOpId(): string {
+  return `op-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function notifyGuildGlobal(msg: string, kind: 'ok' | 'bad' | 'info' | 'warn' = 'info', ms = 3600): void {
+  if (!msg) return;
+  try {
+    if (latestNotifyFn) {
+      latestNotifyFn(msg, kind, ms);
+      return;
+    }
+    const cloud = (window as any).__TTC_CLOUD;
+    cloud?.bridge?.notify?.(msg, kind === 'ok' ? 'good' : kind === 'bad' ? 'bad' : 'info');
+  } catch {}
+}
+
+function readLocalIdList(key: string): string[] {
+  if (typeof localStorage === 'undefined') return [];
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return [];
+    const arr = JSON.parse(raw);
+    return Array.isArray(arr) ? arr.map((x) => String(x || '').trim()).filter(Boolean) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeLocalIdList(key: string, ids: string[], cap = 30): void {
+  if (typeof localStorage === 'undefined') return;
+  try {
+    const clean = Array.from(new Set(ids.map((x) => String(x || '').trim()).filter(Boolean))).slice(-cap);
+    if (clean.length === 0) localStorage.removeItem(key);
+    else localStorage.setItem(key, JSON.stringify(clean));
+  } catch {}
+}
+
+function loadAppliedGrantIds(uid: string): Set<string> {
+  return new Set(readLocalIdList(REWARD_APPLIED_PREFIX + uid));
+}
+
+function markGrantApplied(uid: string, grantId?: string): void {
+  const cleanId = String(grantId || '').trim();
+  if (!uid || !cleanId) return;
+  const applied = readLocalIdList(REWARD_APPLIED_PREFIX + uid);
+  if (!applied.includes(cleanId)) {
+    applied.push(cleanId);
+    writeLocalIdList(REWARD_APPLIED_PREFIX + uid, applied, 40);
+  }
+  const acks = readLocalIdList(REWARD_ACK_PREFIX + uid);
+  if (!acks.includes(cleanId)) {
+    acks.push(cleanId);
+    writeLocalIdList(REWARD_ACK_PREFIX + uid, acks, 20);
+  }
+}
+
+function getPendingAckGrantIds(uid: string): string[] {
+  if (!uid) return [];
+  return readLocalIdList(REWARD_ACK_PREFIX + uid);
+}
+
+function clearAckedGrantIds(uid: string, acked: string[]): void {
+  if (!uid || !acked.length) return;
+  const rm = new Set(acked);
+  const cur = readLocalIdList(REWARD_ACK_PREFIX + uid).filter((id) => !rm.has(id));
+  writeLocalIdList(REWARD_ACK_PREFIX + uid, cur, 20);
+}
+
+function applyRecoveredGrants(
+  uid: string,
+  grants: readonly GuildUnclaimedGrant[] | null | undefined,
+  lang: GuildLang = getFallbackGuildLang(),
+): void {
+  if (!uid || !Array.isArray(grants) || grants.length === 0) return;
+  const unapplied = filterUnappliedGuildGrants(grants, loadAppliedGrantIds(uid));
+  if (unapplied.length === 0) return;
+  let totalMoney = 0;
+  let totalFruit = 0;
+  const recoveredIds: string[] = [];
+  for (const g of unapplied) {
+    markGrantApplied(uid, g.id);
+    recoveredIds.push(g.id);
+    totalMoney += Math.max(0, Math.floor(Number(g.money) || 0));
+    totalFruit += Math.max(0, Math.floor(Number(g.fruit) || 0));
+  }
+  if (totalMoney > 0) {
+    try {
+      (window as any).__TTC_CLOUD?.bridge?.grantReferralMoney?.(totalMoney);
+    } catch {}
+  }
+  if (totalFruit > 0) {
+    try {
+      grantTrustedFruit(totalFruit, 'guild_reward');
+    } catch {}
+  }
+  if (totalMoney > 0 || totalFruit > 0) {
+    try {
+      (window as any).__TTC_CLOUD?.syncNow?.();
+    } catch {}
+    const parts: string[] = [];
+    if (totalMoney > 0) parts.push(`+${totalMoney.toLocaleString('vi-VN')}đ`);
+    if (totalFruit > 0) parts.push(`+${totalFruit.toLocaleString('vi-VN')} ${pick3(lang, 'Vé Fruit', 'Fruit Tickets', 'Tiket Fruit')}`);
+    notifyGuildGlobal(
+      pick3(
+        lang,
+        `Đã nhận lại quà hội chưa về máy: ${parts.join(', ')}!`,
+        `Recovered pending Guild rewards: ${parts.join(', ')}!`,
+        `Hadiah Grup tertunda berhasil diterima: ${parts.join(', ')}!`,
+      ),
+      'ok',
+      4500,
+    );
+  }
+  if (recoveredIds.length > 0) {
+    guildStateApi({ fresh: false, ackGrant: recoveredIds.join(',') })
+      .then((res) => {
+        if (res?.ok) clearAckedGrantIds(uid, recoveredIds);
+      })
+      .catch(() => {});
+  }
+}
+
+export async function hydrateGuildStateOnce(uid: string): Promise<void> {
+  const clean = String(uid || '').trim();
+  if (!clean || hydratedUids.has(clean) || hydratingUids.has(clean)) return;
+  if (typeof localStorage !== 'undefined') {
+    try {
+      if (localStorage.getItem(SNAP_KEY_PREFIX + clean)) {
+        hydratedUids.add(clean);
+        loadCachedSnapForUid(clean);
+        return;
+      }
+    } catch {}
+  }
+  hydratingUids.add(clean);
+  try {
+    const ackIds = getPendingAckGrantIds(clean);
+    const res = await guildStateApi({
+      fresh: false,
+      ackGrant: ackIds.length > 0 ? ackIds.join(',') : undefined,
+    });
+    if (res?.ok) {
+      hydratedUids.add(clean);
+      syncServerClock(res.serverTime);
+      if (ackIds.length > 0) clearAckedGrantIds(clean, ackIds);
+      saveCachedSnap(clean, res);
+      applyRecoveredGrants(clean, res.unclaimedGrants);
+    }
+  } catch {
+  } finally {
+    hydratingUids.delete(clean);
+  }
+}
+
+export function handleGuildSaveDelta(delta: {
+  ptsEarned?: number;
+  tasksCompletedNow?: number;
+  addDays?: number;
+  completedLabels?: string[];
+} | null | undefined): void {
+  if (!delta || typeof delta !== 'object') return;
+  const lang = getFallbackGuildLang();
+  const pts = Math.max(0, Math.floor(Number(delta.ptsEarned) || 0));
+  const labels = Array.isArray(delta.completedLabels) ? delta.completedLabels.filter(Boolean) : [];
+  if (labels.length > 0) {
+    for (const lbl of labels.slice(0, 2)) {
+      notifyGuildGlobal(
+        pick3(
+          lang,
+          `Nhiệm vụ hội xong: ${lbl}`,
+          `Guild task done: ${lbl}`,
+          `Misi grup selesai: ${lbl}`,
+        ),
+        'ok',
+        3400,
+      );
+    }
+  }
+  if (pts > 0) {
+    notifyGuildGlobal(
+      pick3(
+        lang,
+        `+${pts.toLocaleString('vi-VN')} điểm hội tuần này`,
+        `+${pts.toLocaleString('en-US')} Guild points this week`,
+        `+${pts.toLocaleString('vi-VN')} poin grup minggu ini`,
+      ),
+      'ok',
+      3200,
+    );
+    const uid = getCurrentCloudUid();
+    if (uid && cachedSnap?.mine && activeUid === uid) {
+      const nextSnap: GuildStateResponse = {
+        ...cachedSnap,
+        mine: {
+          ...cachedSnap.mine,
+          weekPts: (Number(cachedSnap.mine.weekPts) || 0) + pts,
+        },
+        week: cachedSnap.week
+          ? {
+              ...cachedSnap.week,
+              points: (Number(cachedSnap.week.points) || 0) + pts,
+            }
+          : cachedSnap.week,
+      };
+      saveCachedSnap(uid, nextSnap);
+    }
+  }
+}
 
 function emitModalState() {
   const snap = { ...modalState };
@@ -677,7 +908,7 @@ export function getGuildActiveBuffs(): GuildActiveBuffs {
   const guildLevel = computeGuildLevelFromXp(cachedSnap.guild?.xp || 0).level;
   const buffsEligible = cachedSnap.mine.buffEligible !== false;
   const buffBlockReason = cachedSnap.mine.buffBlockReason || '';
-  return computeGuildActiveBuffs(cachedSnap.perks.owned, cachedSnap.perks.gold, Date.now(), {
+  return computeGuildActiveBuffs(cachedSnap.perks.owned, cachedSnap.perks.gold, serverNow(), {
     guildLevel,
     buffsEligible,
     buffBlockReason,
@@ -697,7 +928,7 @@ export function getGuildActiveBuffDetails(): {
   if (!cachedSnap?.exists || !cachedSnap?.mine || !cachedSnap?.perks) {
     return null;
   }
-  const nowMs = Date.now();
+  const nowMs = serverNow();
   const guildLevel = computeGuildLevelFromXp(cachedSnap.guild?.xp || 0).level;
   const buffsEligible = cachedSnap.mine.buffEligible !== false;
   const buffBlockReason = cachedSnap.mine.buffBlockReason || '';
@@ -906,13 +1137,21 @@ function localizeLedgerNote(note: string | undefined, isOut: boolean, lang: Guil
   if (!raw) return isOut ? pick3(lang, 'Chi quỹ', 'Spent', 'Keluar') : pick3(lang, 'Góp quỹ', 'Deposit', 'Setoran');
   if (lang === 'vi') return raw;
   if (raw === 'Góp Quỹ Hội') return pick3(lang, raw, 'Guild Fund Deposit', 'Setoran Kas Grup');
-  if (raw.includes('hủy công trình')) return pick3(lang, raw, '80% upgrade cancel refund', 'Kembali 80% batal bangun');
-  if (raw.startsWith('Kích hoạt Giờ Vàng')) return pick3(lang, raw, 'Golden Hour (60m)', 'Jam Emas (60m)');
+  const cancelMatch = raw.match(/hoàn\s*(\d+)%/i);
+  if (raw.includes('hủy công trình') || raw.startsWith('Hủy xây')) {
+    const pct = cancelMatch ? cancelMatch[1] : String(Math.round(GUILD_CANCEL_REFUND * 100));
+    return pick3(lang, raw, `${pct}% upgrade cancel refund`, `Kembali ${pct}% batal bangun`);
+  }
+  const goldTierMatch = raw.match(/Giờ Vàng(?:\s+Bậc\s+(\d+))?/i);
+  if (raw.startsWith('Kích hoạt Giờ Vàng') || raw.startsWith('Hẹn Giờ Vàng')) {
+    const tierSuffix = goldTierMatch?.[1] ? ` T${goldTierMatch[1]}` : '';
+    return pick3(lang, raw, `Golden Hour${tierSuffix} (60m)`, `Jam Emas${tierSuffix} (60m)`);
+  }
   if (raw.startsWith('Hủy lịch Giờ Vàng')) return pick3(lang, raw, 'Cancelled Golden Hour (100% refund)', 'Batal Jam Emas (kembali 100%)');
-  const startMatch = raw.match(/^Khởi công (.+?) Cấp (\d+)$/i);
+  const startMatch = raw.match(/^Khởi công (.+?) (?:Cấp|Bậc) (\d+)$/i);
   if (startMatch) {
     const pName = localizePerkNameFromVi(startMatch[1], lang);
-    return pick3(lang, raw, `Started ${pName} Lv.${startMatch[2]}`, `Mulai ${pName} Lv.${startMatch[2]}`);
+    return pick3(lang, raw, `Started ${pName} Tier ${startMatch[2]}`, `Mulai ${pName} Lv.${startMatch[2]}`);
   }
   return raw;
 }
@@ -922,11 +1161,24 @@ function localizeNewsText(text: string | undefined, lang: GuildLang): string {
   if (lang === 'vi' || !raw) return raw;
 
   let m: RegExpMatchArray | null;
-  if ((m = raw.match(/^🏆 Chúc mừng! Hội đã thăng lên Cấp (\d+)!$/))) {
-    return lang === 'en' ? `🏆 Congrats! Guild reached Lv.${m[1]}!` : `🏆 Selamat! Grup naik ke Lv.${m[1]}!`;
+  if ((m = raw.match(/^🏆 Chúc mừng! Hội đã thăng lên Cấp (\d+)(?: \(mở rộng (\d+) chỗ\))?!$/))) {
+    const slots = m[2] ? (lang === 'en' ? ` (${m[2]} slots)` : ` (${m[2]} slot)`) : '';
+    return lang === 'en' ? `🏆 Congrats! Guild reached Lv.${m[1]}${slots}!` : `🏆 Selamat! Grup naik ke Lv.${m[1]}${slots}!`;
   }
   if ((m = raw.match(/^👋 Chủ tiệm "(.+?)" vừa gia nhập Hội!$/))) {
     return lang === 'en' ? `👋 "${m[1]}" joined the Guild!` : `👋 "${m[1]}" bergabung ke Grup!`;
+  }
+  if ((m = raw.match(/^🚪 Chủ tiệm "(.+?)" vừa rời Hội\.$/))) {
+    return lang === 'en' ? `🚪 "${m[1]}" left the Guild.` : `🚪 "${m[1]}" keluar dari Grup.`;
+  }
+  if ((m = raw.match(/^👢 (.+?) đã mời "(.+?)" ra khỏi Hội\.$/))) {
+    return lang === 'en' ? `👢 ${m[1]} removed "${m[2]}" from the Guild.` : `👢 ${m[1]} mengeluarkan "${m[2]}" dari Grup.`;
+  }
+  if ((m = raw.match(/^👑 (.+?) đã chuyển quyền Chủ Hội cho "(.+?)"!$/))) {
+    return lang === 'en' ? `👑 ${m[1]} transferred Guild leadership to "${m[2]}"!` : `👑 ${m[1]} mengalihkan Ketua Grup ke "${m[2]}"!`;
+  }
+  if ((m = raw.match(/^✏️ (.+?) đã đổi tên hội thành "(.+?)" \[(.+?)\]!$/))) {
+    return lang === 'en' ? `✏️ ${m[1]} renamed the Guild to "${m[2]}" [${m[3]}]!` : `✏️ ${m[1]} mengubah nama Grup menjadi "${m[2]}" [${m[3]}]!`;
   }
   if ((m = raw.match(/^✅ (.+?) đã duyệt "(.+?)" gia nhập Hội!$/))) {
     return lang === 'en' ? `✅ ${m[1]} approved "${m[2]}" to join!` : `✅ ${m[1]} menyetujui "${m[2]}" masuk!`;
@@ -945,36 +1197,37 @@ function localizeNewsText(text: string | undefined, lang: GuildLang): string {
       ? `↩️ ${m[1]} cancelled upcoming Golden Hour (${m[2]} fund refunded).`
       : `↩️ ${m[1]} membatalkan Jam Emas (kembali ${m[2]} kas).`;
   }
-  if ((m = raw.match(/^🏗️ (.+?) đã khởi công nâng "(.+?)" lên Cấp (\d+)!$/))) {
+  if ((m = raw.match(/^🏗️ (.+?) đã khởi công nâng "(.+?)" lên (?:Cấp|Bậc) (\d+)!$/))) {
     const pName = localizePerkNameFromVi(m[2], lang);
     return lang === 'en'
       ? `🏗️ ${m[1]} started upgrading "${pName}" to Tier ${m[3]}!`
       : `🏗️ ${m[1]} mulai upgrade "${pName}" ke Lv.${m[3]}!`;
   }
-  if ((m = raw.match(/^🎉 Phúc lợi "(.+?)" đã hoàn tất nâng lên Cấp (\d+)!$/))) {
+  if ((m = raw.match(/^🎉 (?:Phúc lợi|Kỹ năng) "(.+?)" đã hoàn tất nâng lên (?:Cấp|Bậc) (\d+)!$/))) {
     const pName = localizePerkNameFromVi(m[1], lang);
     return lang === 'en'
       ? `🎉 Perk "${pName}" reached Tier ${m[2]}!`
       : `🎉 Skill "${pName}" selesai naik ke Lv.${m[2]}!`;
   }
-  if ((m = raw.match(/^✨ (.+?) đã hẹn GIỜ VÀNG HỘI \((.+?), kéo dài 60 phút\):/))) {
-    const timeRaw = m[2].trim();
+  if ((m = raw.match(/^✨ (.+?) đã hẹn GIỜ VÀNG HỘI(?: Bậc (\d+))? \((.+?), kéo dài 60 phút\):/))) {
+    const tierStr = m[2] ? ` T${m[2]}` : '';
+    const timeRaw = m[3].trim();
     const minMatch = timeRaw.match(/sau (\d+) phút/i);
     const timeLoc = minMatch
       ? lang === 'en'
         ? `in ${minMatch[1]}m`
         : `dalam ${minMatch[1]}m`
-      : lang === 'en'
-        ? 'RIGHT NOW'
-        : 'SEKARANG';
+      : timeRaw.toLowerCase().includes('ngay')
+        ? (lang === 'en' ? 'RIGHT NOW' : 'SEKARANG')
+        : timeRaw;
     return lang === 'en'
-      ? `✨ ${m[1]} scheduled GOLDEN HOUR (${timeLoc}, 60m): +12% guests & +10% tip chance!`
-      : `✨ ${m[1]} menjadwalkan JAM EMAS (${timeLoc}, 60m): +12% tamu & +10% tip!`;
+      ? `✨ ${m[1]} scheduled GOLDEN HOUR${tierStr} (${timeLoc}, 60m)!`
+      : `✨ ${m[1]} menjadwalkan JAM EMAS${tierStr} (${timeLoc}, 60m)!`;
   }
-  if ((m = raw.match(/^🎊 Hội chính thức "(.+?)" \[(.+?)\] đã chính thức thành lập!/))) {
+  if ((m = raw.match(/^🎊 Hội(?: chính thức)? "(.+?)" \[(.+?)\] đã (?:chính thức )?thành lập!/))) {
     return lang === 'en'
-      ? `🎊 Official Guild "${m[1]}" [${m[2]}] has been founded! Welcome all shop owners.`
-      : `🎊 Grup resmi "${m[1]}" [${m[2]}] telah berdiri! Selamat bergabung semuanya.`;
+      ? `🎊 Guild "${m[1]}" [${m[2]}] has been founded! Welcome all shop owners.`
+      : `🎊 Grup "${m[1]}" [${m[2]}] telah berdiri! Selamat bergabung semuanya.`;
   }
   if ((m = raw.match(/^🎯 Cả hội hoàn thành nhiệm vụ tuần: (.+)!$/))) {
     return lang === 'en'
@@ -1205,7 +1458,7 @@ function renderActiveBuffChips(
         key: 'gold-hour',
         class: 'gd-chip buff',
         children: [
-          pxImg(U, 'sun', 1),
+          pxImg(U, 'gold_clock', 1),
           pick3(
             lang,
             `Giờ Vàng B${gSpec.tier} (+${gSpec.customersPct}% khách · +${gSpec.tipPct}% tip)`,
@@ -1297,7 +1550,7 @@ export function renderGuildModal(rt: GuildUIRuntime) {
   const [, setChatTrRev]: [number, (fn: any) => void] = I(0);
   const [chatShowOrig, setChatShowOrig]: [Record<number, boolean>, (fn: any) => void] = I({});
   const [chatTranslating, setChatTranslating]: [boolean, (v: boolean) => void] = I(false);
-  const [tickNow, setTickNow]: [number, (v: number) => void] = I(() => Date.now());
+  const [tickNow, setTickNow]: [number, (v: number) => void] = I(() => serverNow());
 
   // Multi-Guild Lobby, Create & Rename states
   const [lobbyQ, setLobbyQ]: [string, (v: string) => void] = I('');
@@ -1333,7 +1586,10 @@ export function renderGuildModal(rt: GuildUIRuntime) {
   const newsIdleRef = L(0);
   const chatListRef = L(null as HTMLElement | null);
   const introAutoShownRef = L(false);
+  const lastJobAutoRefreshRef = L(0);
   const [, setSeenFeedTick] = I(0);
+
+  latestNotifyFn = G;
 
   const syncSeenFeed = (ch: 'chat' | 'news', guildLastId?: number, apiSeq?: number, incomingMaxId?: number) => {
     if (!uid) return;
@@ -1365,7 +1621,8 @@ export function renderGuildModal(rt: GuildUIRuntime) {
 
   qf(() => {
     if (!mState.open) return;
-    const timer = setInterval(() => setTickNow(Date.now()), 1000);
+    setTickNow(serverNow());
+    const timer = setInterval(() => setTickNow(serverNow()), 1000);
     return () => clearInterval(timer);
   }, [mState.open]);
 
@@ -1378,7 +1635,11 @@ export function renderGuildModal(rt: GuildUIRuntime) {
     if (!opts?.silent) setLoading(true);
     setErrMsg('');
     try {
-      const res = await guildStateApi({ fresh: opts?.fresh });
+      const ackIds = getPendingAckGrantIds(uid);
+      const res = await guildStateApi({
+        fresh: opts?.fresh,
+        ackGrant: ackIds.length > 0 ? ackIds.join(',') : undefined,
+      });
       if (!res || !res.ok) {
         if (!opts?.silent) {
           setErrMsg(
@@ -1389,6 +1650,10 @@ export function renderGuildModal(rt: GuildUIRuntime) {
         }
         return;
       }
+      syncServerClock(res.serverTime);
+      setTickNow(serverNow());
+      if (ackIds.length > 0) clearAckedGrantIds(uid, ackIds);
+      applyRecoveredGrants(uid, res.unclaimedGrants, lang);
       saveCachedSnap(uid, res);
       setData(res);
       if (res.guild) {
@@ -1409,6 +1674,21 @@ export function renderGuildModal(rt: GuildUIRuntime) {
       if (!opts?.silent) setLoading(false);
     }
   };
+
+  // Tự động làm mới khi công trình kỹ năng vừa xây xong (endsAt <= serverNow)
+  qf(() => {
+    if (!mState.open || !uid || !data?.perks) return;
+    const jobsList = Array.isArray(data.perks.jobs)
+      ? data.perks.jobs
+      : data.perks.job
+        ? [data.perks.job]
+        : [];
+    const hasFinished = jobsList.some((j) => j && Number(j.endsAt) > 0 && Number(j.endsAt) <= tickNow);
+    if (hasFinished && Date.now() - lastJobAutoRefreshRef.current > 8000) {
+      lastJobAutoRefreshRef.current = Date.now();
+      fetchState({ fresh: true, silent: true });
+    }
+  }, [mState.open, tickNow, uid, data?.perks]);
 
   qf(() => {
     if (!mState.open || !uid) return;
@@ -1827,6 +2107,17 @@ export function renderGuildModal(rt: GuildUIRuntime) {
     const cleanName = normalizeGuildName(createForm.name);
     const cleanTag = normalizeGuildTag(createForm.tag);
     if (!validateGuildName(cleanName).ok || !validateGuildTag(cleanTag).ok) return;
+    if (hasGuildBadWord(createForm.desc)) {
+      G(
+        t(
+          'Mô tả Hội chứa từ ngữ không phù hợp!',
+          'Guild description contains inappropriate language!',
+          'Deskripsi Grup mengandung kata yang tidak pantas!',
+        ),
+        'bad',
+      );
+      return;
+    }
     const createCheck = canCreateGuild({
       shopLevel,
       money: shopMoney,
@@ -1879,8 +2170,9 @@ export function renderGuildModal(rt: GuildUIRuntime) {
           cloud?.bridge?.spendShopMoney?.(chargeCost);
           if (res.cloudSync?.revision) {
             cloud?.noteServerCloudSync?.(res.cloudSync.revision, res.cloudSync.savedAt);
+          } else {
+            cloud?.syncNow?.();
           }
-          cloud?.syncNow?.();
         } catch {}
       }
       try {
@@ -1966,8 +2258,9 @@ export function renderGuildModal(rt: GuildUIRuntime) {
           spendTrustedFruit(chargeFruit);
           if (res.cloudSync?.revision) {
             cloud?.noteServerCloudSync?.(res.cloudSync.revision, res.cloudSync.savedAt);
+          } else {
+            cloud?.syncNow?.();
           }
-          cloud?.syncNow?.();
         } catch {}
       }
       H.play('ok');
@@ -2015,7 +2308,7 @@ export function renderGuildModal(rt: GuildUIRuntime) {
   };
 
   const openSettingsView = () => {
-    if (!canOpenGuildSettings(isAdmin, Boolean(guild))) return;
+    if (!canOpenGuildSettings(isAdmin, Boolean(guild), isLeader)) return;
     H.play('tap');
     setSettingsForm({
       icon: String(guild?.icon || GUILD_ICONS[0].id),
@@ -2029,7 +2322,18 @@ export function renderGuildModal(rt: GuildUIRuntime) {
 
   const handleSettingsSave = async (e?: any) => {
     e?.preventDefault?.();
-    if (!canOpenGuildSettings(isAdmin, Boolean(guild)) || !guild) return;
+    if (!canOpenGuildSettings(isAdmin, Boolean(guild), isLeader) || !guild) return;
+    if (hasGuildBadWord(settingsForm.desc)) {
+      G(
+        t(
+          'Mô tả Hội chứa từ ngữ không phù hợp!',
+          'Guild description contains inappropriate language!',
+          'Deskripsi Grup mengandung kata yang tidak pantas!',
+        ),
+        'bad',
+      );
+      return;
+    }
     const { hasChanges, patch } = buildGuildSettingsPatch(guild, settingsForm);
     if (!hasChanges) {
       setSubView('main');
@@ -2150,6 +2454,7 @@ export function renderGuildModal(rt: GuildUIRuntime) {
       return;
     }
     setConfirmKey('');
+    const leftName = guild?.name || '';
     await runAction('leave', async () => {
       H.play('tap');
       const res = await guildLeaveApi();
@@ -2157,7 +2462,15 @@ export function renderGuildModal(rt: GuildUIRuntime) {
         G(apiErr(res, 'Không thể rời Hội.', 'Could not leave Guild.', 'Gagal keluar dari Grup.'), 'bad');
         return;
       }
-      G(t('Bạn đã rời hội.', 'You left the Guild.', 'Kamu telah keluar dari Grup.'), 'ok');
+      G(
+        t(
+          `Đã rời hội ${leftName}. Chờ ${GUILD_LEAVE_LOCK_H} giờ để vào hội khác.`,
+          `Left ${leftName}. Wait ${GUILD_LEAVE_LOCK_H}h to join another Guild.`,
+          `Keluar dari ${leftName}. Tunggu ${GUILD_LEAVE_LOCK_H} jam untuk masuk Grup lain.`,
+        ),
+        'ok',
+        4500,
+      );
       setChatRows([]);
       setNewsRows([]);
       setChatLoaded(false);
@@ -2170,15 +2483,28 @@ export function renderGuildModal(rt: GuildUIRuntime) {
   };
 
   const handleDisband = async () => {
+    const curFund = Math.max(0, Math.floor(Number(perks?.fund) || 0));
+    const hasHighFund = curFund >= GUILD_DISBAND_MIN;
     if (confirmKey !== 'disband') {
       H.play('tap');
       setConfirmKey('disband');
+      if (hasHighFund) {
+        G(
+          t(
+            `Cảnh báo: Quỹ Hội còn ${h(curFund)} Vé Fruit chưa dùng — giải tán sẽ mất toàn bộ quỹ này! Bấm lần nữa để xác nhận.`,
+            `Warning: Guild Fund still has ${h(curFund)} unused Fruit Tickets — disbanding destroys the fund! Tap again to confirm.`,
+            `Peringatan: Kas Grup masih punya ${h(curFund)} Tiket Fruit — membubarkan akan menghanguskan kas! Tekan lagi utk konfirmasi.`,
+          ),
+          'warn',
+          5000,
+        );
+      }
       return;
     }
     setConfirmKey('');
     await runAction('disband', async () => {
       H.play('tap');
-      const res = await guildDisbandApi();
+      const res = await guildDisbandApi({ confirmFundLoss: hasHighFund });
       if (!res?.ok) {
         G(apiErr(res, 'Không thể giải tán Hội.', 'Could not disband Guild.', 'Gagal membubarkan Grup.'), 'bad');
         return;
@@ -2222,6 +2548,7 @@ export function renderGuildModal(rt: GuildUIRuntime) {
         G(apiErr(res, 'Không thể mở rương lúc này.', 'Could not claim chest right now.', 'Gagal membuka peti sekarang.'), 'bad');
         return;
       }
+      if (res.grantId) markGrantApplied(uid, res.grantId);
       const rw = res.reward || { money: 0, fruit: 0, coins: 0 };
       creditRewardsSafely(rw.money, rw.fruit);
       H.play('ok');
@@ -2311,7 +2638,7 @@ export function renderGuildModal(rt: GuildUIRuntime) {
         } catch {}
       }
       try {
-        const res = await guildDonateApi(kind, cleanAmt);
+        const res = await guildDonateApi(kind, cleanAmt, makeGuildOpId());
         if (!res?.ok) {
           G(
             apiErr(
@@ -2324,13 +2651,14 @@ export function renderGuildModal(rt: GuildUIRuntime) {
           );
           return;
         }
-        if (!isAdmin) {
+        if (!isAdmin && !res.deduped) {
           try {
             spendTrustedFruit(cleanAmt);
             if (res.cloudSync?.revision) {
               cloud?.noteServerCloudSync?.(res.cloudSync.revision, res.cloudSync.savedAt);
+            } else {
+              cloud?.syncNow?.();
             }
-            cloud?.syncNow?.();
           } catch {}
         }
         H.play('ok');
@@ -2376,6 +2704,7 @@ export function renderGuildModal(rt: GuildUIRuntime) {
         G(apiErr(res, 'Không thể đổi vật phẩm.', 'Could not exchange item.', 'Gagal menukar item.'), 'bad');
         return;
       }
+      if (res.grantId) markGrantApplied(uid, res.grantId);
       if (res.grant) {
         creditRewardsSafely(res.grant.money || 0, res.grant.fruit || 0);
       }
@@ -2439,7 +2768,7 @@ export function renderGuildModal(rt: GuildUIRuntime) {
     setConfirmKey('');
     await runAction(cKey, async () => {
       H.play('tap');
-      const res = await guildPerkStartApi(perkId);
+      const res = await guildPerkStartApi(perkId, makeGuildOpId());
       if (!res?.ok) {
         G(apiErr(res, 'Không thể khởi công.', 'Could not start upgrade.', 'Gagal memulai upgrade.'), 'bad');
         return;
@@ -2519,35 +2848,38 @@ export function renderGuildModal(rt: GuildUIRuntime) {
   };
 
   const handleGoldSchedule = async (pick: number) => {
+    if (!Number.isFinite(pick) || pick <= 1e12) {
+      G(
+        t(
+          'Chưa có khung giờ hợp lệ (cần hẹn trước 2–48 giờ vào 20:00 hoặc 21:00).',
+          'No valid slot selected (book 20:00 or 21:00 VN, 2–48h ahead).',
+          'Belum ada jadwal valid (pesan 20:00 atau 21:00 VN, 2–48 jam sebelumnya).'
+        ),
+        'bad'
+      );
+      return;
+    }
     if (confirmKey !== 'gold') {
       H.play('tap');
       setConfirmKey('gold');
       return;
     }
     setConfirmKey('');
-    const isSlotTs = pick > 1e12;
     await runAction('gold', async () => {
       H.play('tap');
-      const res = await guildGoldScheduleApi(isSlotTs ? { startAt: pick } : { delayMins: pick });
+      const opId = makeGuildOpId();
+      const res = await guildGoldScheduleApi({ startAt: pick, operationId: opId });
       if (!res?.ok) {
         G(apiErr(res, 'Không thể hẹn Giờ Vàng.', 'Could not schedule Golden Hour.', 'Gagal menjadwalkan Jam Emas.'), 'bad');
         return;
       }
       H.play('ok');
       G(
-        isSlotTs
-          ? t(
-              `Đã hẹn Giờ Vàng Hội lúc ${fmtClockDateVn(pick, lang)}!`,
-              `Golden Hour booked for ${fmtClockDateVn(pick, lang)}!`,
-              `Jam Emas dijadwalkan pukul ${fmtClockDateVn(pick, lang)}!`
-            )
-          : pick === 0
-            ? t('Đã bật Giờ Vàng Hội ngay bây giờ!', 'Golden Hour started right now!', 'Jam Emas dimulai sekarang!')
-            : t(
-                `Đã hẹn Giờ Vàng Hội sau ${pick} phút!`,
-                `Golden Hour scheduled in ${pick}m!`,
-                `Jam Emas dijadwalkan dalam ${pick}m!`
-              ),
+        t(
+          `Đã hẹn Giờ Vàng Hội lúc ${fmtClockDateVn(pick, lang)}!`,
+          `Golden Hour booked for ${fmtClockDateVn(pick, lang)}!`,
+          `Jam Emas dijadwalkan pukul ${fmtClockDateVn(pick, lang)}!`
+        ),
         'ok'
       );
       setSheetPerkId('');
@@ -2720,7 +3052,7 @@ export function renderGuildModal(rt: GuildUIRuntime) {
                 U('h2', { class: 'lb-title', children: guild.name }),
               ],
             }),
-            canOpenGuildSettings(isAdmin, Boolean(guild)) &&
+            canOpenGuildSettings(isAdmin, Boolean(guild), isLeader) &&
               U('button', {
                 type: 'button',
                 class: 'btn btn-gray gd-admin-btn',
@@ -3325,7 +3657,7 @@ export function renderGuildModal(rt: GuildUIRuntime) {
   // ADMIN-ONLY GUILD SETTINGS VIEW (ICON, COLOR, DESC, JOIN MODE, CHAT LOCK)
   // ==========================================================================
   const renderSettingsView = () => {
-    if (!guild || !canOpenGuildSettings(isAdmin, Boolean(guild))) return null;
+    if (!guild || !canOpenGuildSettings(isAdmin, Boolean(guild), isLeader)) return null;
     const { hasChanges } = buildGuildSettingsPatch(guild, settingsForm);
     const cleanDesc = normalizeGuildDesc(settingsForm.desc);
     const chatOpen = settingsForm.chatEnabled !== false;
@@ -4639,7 +4971,7 @@ export function renderGuildModal(rt: GuildUIRuntime) {
     ];
 
     const footRows: any[] = [];
-    if (canOpenGuildSettings(isAdmin, Boolean(guild))) {
+    if (canOpenGuildSettings(isAdmin, Boolean(guild), isLeader)) {
       footRows.push(
         U('div', {
           key: 'admin-settings',
@@ -4648,7 +4980,9 @@ export function renderGuildModal(rt: GuildUIRuntime) {
             U('div', {
               children: [
                 U('b', {
-                  children: t('Cài đặt hội (Admin)', 'Guild Settings (Admin)', 'Pengaturan Grup (Admin)'),
+                  children: isAdmin && !isLeader
+                    ? t('Cài đặt hội (Admin)', 'Guild Settings (Admin)', 'Pengaturan Grup (Admin)')
+                    : t('Cài đặt hội', 'Guild Settings', 'Pengaturan Grup'),
                 }),
                 U('small', {
                   children: t(
@@ -4673,6 +5007,8 @@ export function renderGuildModal(rt: GuildUIRuntime) {
     if (isLeader) {
       const renameRemainMs = getGuildRenameCooldownRemainMs(Number(guild.renamedAt) || 0, tickNow);
       const memCount = Math.max(1, Number(guild.memberCount) || members.length);
+      const curFund = Math.max(0, Math.floor(Number(perks?.fund) || 0));
+      const hasHighFund = curFund >= GUILD_DISBAND_MIN;
       footRows.push(
         U('div', {
           key: 'leader-rename',
@@ -4723,11 +5059,17 @@ export function renderGuildModal(rt: GuildUIRuntime) {
                         'To leave as Leader: transfer leadership to another member first (••• button).',
                         'Untuk keluar sebagai Ketua: alihkan jabatan ke anggota lain dulu (tombol •••).'
                       )
-                    : t(
-                        'Hội chỉ còn bạn: giải tán thì không hoàn phí lập hội.',
-                        'Only you remain: disbanding does not refund the creation fee.',
-                        'Hanya tersisa kamu: membubarkan tidak mengembalikan biaya buat grup.'
-                      ),
+                    : hasHighFund
+                      ? t(
+                          `Hội chỉ còn bạn · Quỹ Hội còn ${h(curFund)} Vé Fruit chưa dùng — giải tán sẽ mất toàn bộ quỹ này!`,
+                          `Only you remain · Guild Fund still has ${h(curFund)} unused Fruit Tickets — disbanding destroys the fund!`,
+                          `Hanya tersisa kamu · Kas Grup masih punya ${h(curFund)} Tiket Fruit — membubarkan akan menghanguskan kas!`
+                        )
+                      : t(
+                          'Hội chỉ còn bạn: giải tán thì không hoàn phí lập hội.',
+                          'Only you remain: disbanding does not refund the creation fee.',
+                          'Hanya tersisa kamu: membubarkan tidak mengembalikan biaya buat grup.'
+                        ),
               }),
             }),
             memCount <= 1 &&
@@ -4738,7 +5080,9 @@ export function renderGuildModal(rt: GuildUIRuntime) {
                 onClick: handleDisband,
                 children:
                   confirmKey === 'disband'
-                    ? t('Bấm lần nữa để giải tán', 'Tap again to disband', 'Tekan lagi utk bubar')
+                    ? hasHighFund
+                      ? t(`Chấp nhận mất ${h(curFund)} quỹ & giải tán`, `Accept losing ${h(curFund)} fund & disband`, `Terima hangus ${h(curFund)} kas & bubar`)
+                      : t('Bấm lần nữa để giải tán', 'Tap again to disband', 'Tekan lagi utk bubar')
                     : t('Giải tán hội', 'Disband', 'Bubarkan'),
               }),
           ],
@@ -5239,6 +5583,14 @@ export function renderGuildModal(rt: GuildUIRuntime) {
             U('div', {
               class: 'sub',
               children: [
+                U('span', {
+                  class: 'gd-chip',
+                  children: t(
+                    `Tổng đã góp ${h(perks.fundTotal ?? perks.fund)}`,
+                    `Total donated ${h(perks.fundTotal ?? perks.fund)}`,
+                    `Total setoran ${h(perks.fundTotal ?? perks.fund)}`
+                  ),
+                }),
                 U('span', { class: 'gd-chip', children: t(`Bạn đã góp ${h(myTotalFund)}`, `Contributed: ${h(myTotalFund)}`, `Sumbanganmu: ${h(myTotalFund)}`) }),
                 U('span', {
                   class: 'gd-chip buff',
@@ -5692,26 +6044,29 @@ export function renderGuildModal(rt: GuildUIRuntime) {
     };
 
     const goldDef = GUILD_PERKS.find((p) => p.id === 'gold')!;
-    const goldTier = Math.max(1, Math.min(goldDef.maxTier, Math.floor(Number(owned.gold?.tier) || 1)));
-    const goldSpec = getGuildGoldTierSpec(goldTier);
+    const goldTier = Math.max(0, Math.min(goldDef.maxTier, Math.floor(Number(owned.gold?.tier) || 0)));
+    const goldSpec = getGuildGoldTierSpec(Math.max(1, goldTier));
     const goldMax = goldTier >= goldDef.maxTier;
     const isBuildingGold = activeJobs.some((j) => j.perk === 'gold');
     const goldState = perks.gold;
     const goldActive = activeBuffs.goldHourActive;
-    const goldScheduled = Boolean(goldState && goldState.startAt > tickNow);
+    const goldScheduled = Boolean(goldTier > 0 && goldState && goldState.startAt > tickNow);
     const goldNextAt =
       Number(perks.goldNextAt) ||
       (goldState?.endAt ? Number(goldState.endAt) + goldSpec.cdHours * 3600 * 1000 : 0);
-    const goldCdRemainMs = !goldActive && !goldScheduled && goldNextAt > tickNow ? Math.max(0, goldNextAt - tickNow) : 0;
+    const goldCdRemainMs = goldTier > 0 && !goldActive && !goldScheduled && goldNextAt > tickNow ? Math.max(0, goldNextAt - tickNow) : 0;
     const goldNextReqLv = goldMax ? 1 : getGuildPerkLevelReq(goldDef.id, goldTier);
     const goldNextCost = goldMax ? 0 : getGuildPerkCost(goldDef.id, goldTier);
+    const goldLockedByLv = goldTier === 0 && levelInfo.level < goldNextReqLv;
     const canUpGold = isStaff && !goldMax && !isBuildingGold && !workshopsFull && levelInfo.level >= goldNextReqLv && perks.fund >= goldNextCost;
+    const goldVotes = Number(perks.voteCounts?.gold) || 0;
+    const goldVoteTag = goldVotes > 0 ? ` · ${goldVotes} ${t('phiếu', 'votes', 'suara')}` : '';
 
     const renderGoldTile = () =>
       U('button', {
         key: 'gold',
         type: 'button',
-        class: `sk-tile${goldActive ? ' on' : ''}${goldMax ? ' max' : ''}${isBuildingGold ? ' busy' : ''}${sheetPerkId === 'gold' ? ' sel' : ''}`,
+        class: `sk-tile${goldActive ? ' on' : ''}${goldMax ? ' max' : ''}${goldLockedByLv ? ' locked' : ''}${isBuildingGold ? ' busy' : ''}${sheetPerkId === 'gold' ? ' sel' : ''}`,
         onClick: () => {
           H.play('tap');
           setSheetPerkId('gold');
@@ -5722,62 +6077,65 @@ export function renderGuildModal(rt: GuildUIRuntime) {
             children: [
               U('span', {
                 class: 'sk-ico sm',
-                children: [pxImg(U, 'sun', 2), U('span', { class: 'cls II', children: 'II' })],
+                children: [pxImg(U, 'gold_clock', 2), U('span', { class: 'cls II', children: 'II' })],
               }),
               isBuildingGold
                 ? U('span', { class: 'sk-bd build', children: [pxImg(U, 'clock', 1), t('Đang xây', 'Building', 'Proses')] })
-                : goldActive
-                  ? U('span', { class: 'sk-bd on', children: t('Đang bật', 'Active', 'Aktif') })
-                  : goldScheduled
-                    ? U('span', { class: 'sk-bd build', children: t('Đã hẹn', 'Booked', 'Dijadwal') })
-                    : goldCdRemainMs > 0
-                      ? U('span', { class: 'sk-bd off', children: t('Hồi chiêu', 'Cooldown', 'Jeda') })
-                      : U('span', { class: 'sk-bd on', children: t('Sẵn sàng', 'Ready', 'Siap') }),
+                : goldTier === 0
+                  ? goldLockedByLv
+                    ? U('span', { class: 'sk-bd off', children: [pxImg(U, 'lock', 1), t(`Cấp ${goldNextReqLv}`, `Lv.${goldNextReqLv}`, `Lv.${goldNextReqLv}`)] })
+                    : U('span', { class: 'sk-bd off', children: t('Chưa mở', 'Locked', 'Terkunci') })
+                  : goldActive
+                    ? U('span', { class: 'sk-bd on', children: t('Đang bật', 'Active', 'Aktif') })
+                    : goldScheduled
+                      ? U('span', { class: 'sk-bd build', children: t('Đã hẹn', 'Booked', 'Dijadwal') })
+                      : goldCdRemainMs > 0
+                        ? U('span', { class: 'sk-bd off', children: t('Hồi chiêu', 'Cooldown', 'Jeda') })
+                        : U('span', { class: 'sk-bd on', children: t('Sẵn sàng', 'Ready', 'Siap') }),
             ],
           }),
           U('b', { class: 'sk-tn', children: t('Giờ Vàng Hội', 'Golden Hour', 'Jam Emas') }),
           renderPerkDots(U, goldTier, goldDef.maxTier, isBuildingGold),
           U('span', {
-            class: 'sk-tf',
-            children: goldActive
-              ? t(`Còn ${fmtCountdownHMS(activeBuffs.goldHourEndsAt - tickNow, lang)}`, `${fmtCountdownHMS(activeBuffs.goldHourEndsAt - tickNow, lang)} left`, `Sisa ${fmtCountdownHMS(activeBuffs.goldHourEndsAt - tickNow, lang)}`)
-              : goldScheduled && goldState
-                ? t(`Lúc ${fmtClockVn(goldState.startAt)}`, `At ${fmtClockVn(goldState.startAt)}`, `Jam ${fmtClockVn(goldState.startAt)}`)
-                : goldCdRemainMs > 0
-                  ? t(`Chờ ${fmtCountdownHMS(goldCdRemainMs, lang)}`, `Wait ${fmtCountdownHMS(goldCdRemainMs, lang)}`, `Tunggu ${fmtCountdownHMS(goldCdRemainMs, lang)}`)
-                  : t(
-                      `+${goldSpec.customersPct}% khách · +${goldSpec.tipPct}% tip (B${goldTier})`,
-                      `+${goldSpec.customersPct}% guests · +${goldSpec.tipPct}% tip (T${goldTier})`,
-                      `+${goldSpec.customersPct}% tamu · +${goldSpec.tipPct}% tip (L${goldTier})`
-                    ),
+            class: `sk-tf${goldTier > 0 ? '' : ' none'}`,
+            children:
+              goldTier === 0
+                ? `${t(
+                    `Chưa mở · bậc 1: +${goldSpec.customersPct}% khách, +${goldSpec.tipPct}% tip`,
+                    `Locked · Lv.1: +${goldSpec.customersPct}% guests, +${goldSpec.tipPct}% tip`,
+                    `Terkunci · Lv.1: +${goldSpec.customersPct}% tamu, +${goldSpec.tipPct}% tip`
+                  )}${goldVoteTag}`
+                : goldActive
+                  ? t(`Còn ${fmtCountdownHMS(activeBuffs.goldHourEndsAt - tickNow, lang)}`, `${fmtCountdownHMS(activeBuffs.goldHourEndsAt - tickNow, lang)} left`, `Sisa ${fmtCountdownHMS(activeBuffs.goldHourEndsAt - tickNow, lang)}`)
+                  : goldScheduled && goldState
+                    ? t(`Lúc ${fmtClockVn(goldState.startAt)}`, `At ${fmtClockVn(goldState.startAt)}`, `Jam ${fmtClockVn(goldState.startAt)}`)
+                    : goldCdRemainMs > 0
+                      ? t(`Chờ ${fmtCountdownHMS(goldCdRemainMs, lang)}`, `Wait ${fmtCountdownHMS(goldCdRemainMs, lang)}`, `Tunggu ${fmtCountdownHMS(goldCdRemainMs, lang)}`)
+                      : `${t(
+                          `+${goldSpec.customersPct}% khách · +${goldSpec.tipPct}% tip (B${goldTier})`,
+                          `+${goldSpec.customersPct}% guests · +${goldSpec.tipPct}% tip (T${goldTier})`,
+                          `+${goldSpec.customersPct}% tamu · +${goldSpec.tipPct}% tip (L${goldTier})`
+                        )}${goldVoteTag}`,
           }),
           canUpGold && U('i', { class: 'sk-up', title: t('Có thể nâng bậc', 'Ready to upgrade', 'Siap upgrade'), children: '↑' }),
         ],
       });
 
-    // EXACT w1 + F1 Bottom Sheet Drawer!
+    // EXACT w1 + F1 Bottom Sheet Drawer (1:1 tiemnetco.com)
     const renderSkillSheet = () => {
       if (!sheetPerkId) return null;
 
       if (sheetPerkId === 'gold') {
         const canAfford = perks.fund >= goldSpec.cost;
         const eveningSlots = getGuildGoldSlots(tickNow, goldNextAt);
-        const allOpts: Array<{ value: number; label: string; disabled?: boolean }> = [
-          ...eveningSlots.map((sl) => ({
-            value: sl.startAt,
-            label: lang === 'en' ? sl.labelEn : lang === 'id' ? sl.labelId : sl.labelVi,
-          })),
-          ...(goldCdRemainMs <= 0
-            ? [
-                { value: 0, label: t('Bật ngay', 'Now', 'Sekarang') },
-                { value: 30, label: t('Sau 30p', 'In 30m', '30m lagi') },
-              ]
-            : []),
-        ];
+        const allOpts: Array<{ value: number; label: string }> = eveningSlots.map((sl) => ({
+          value: sl.startAt,
+          label: lang === 'en' ? sl.labelEn : lang === 'id' ? sl.labelId : sl.labelVi,
+        }));
         const activePick = allOpts.some((o) => o.value === goldOptDelay)
           ? goldOptDelay
           : allOpts[0]?.value ?? 0;
-        const selLabel = allOpts.find((o) => o.value === activePick)?.label || t('Bật ngay', 'Now', 'Sekarang');
+        const selLabel = allOpts.find((o) => o.value === activePick)?.label || '';
         const closeLbl = t('Đóng chi tiết', 'Close details', 'Tutup detail');
         const goldCancelRefund = Math.max(0, Number(goldState?.cost) || goldSpec.cost);
         const nextSpec = goldMax ? null : getGuildGoldTierSpec(goldTier + 1);
@@ -5792,7 +6150,9 @@ export function renderGuildModal(rt: GuildUIRuntime) {
                 ? t(`Quỹ còn thiếu ${h(goldNextCost - perks.fund)} Vé Fruit.`, `Fund short by ${h(goldNextCost - perks.fund)} Tickets.`, `Kas kurang ${h(goldNextCost - perks.fund)} Tiket.`)
                 : '';
         const goldUpArmed = confirmKey === 'up:gold';
-        const activeGoldSpec = getGuildGoldTierSpec(goldState?.tier || goldTier);
+        const activeGoldSpec = getGuildGoldTierSpec(Math.max(1, goldState?.tier || goldTier));
+        const goldJob = activeJobs.find((j) => j.perk === 'gold');
+        const myVotedGold = perks.myVote === 'gold';
 
         return [
           U('button', {
@@ -5815,14 +6175,24 @@ export function renderGuildModal(rt: GuildUIRuntime) {
                 children: [
                   U('span', {
                     class: 'sk-ico',
-                    children: [pxImg(U, 'sun', 3), U('span', { class: 'cls II', children: 'II' })],
+                    children: [pxImg(U, 'gold_clock', 3), U('span', { class: 'cls II', children: 'II' })],
                   }),
                   U('div', {
                     class: 'sk-sh-t',
                     children: [
-                      U('b', { children: t(`Giờ Vàng Hội · Bậc ${goldTier}`, `Golden Hour · Tier ${goldTier}`, `Jam Emas · Lv.${goldTier}`) }),
+                      U('b', {
+                        children:
+                          goldTier > 0
+                            ? t(`Giờ Vàng Hội · Bậc ${goldTier}`, `Golden Hour · Tier ${goldTier}`, `Jam Emas · Lv.${goldTier}`)
+                            : t('Giờ Vàng Hội', 'Golden Hour', 'Jam Emas'),
+                      }),
                       renderPerkDots(U, goldTier, goldDef.maxTier, isBuildingGold),
-                      U('small', { children: t(`Hạng II · Lệnh Hội · hồi chiêu ${goldSpec.cdHours} giờ`, `Class II · Guild Command · ${goldSpec.cdHours}h CD`, `Kelas II · Perintah Grup · jeda ${goldSpec.cdHours}j`) }),
+                      U('small', {
+                        children:
+                          goldTier > 0
+                            ? t(`Hạng II · Lệnh Hội · hồi chiêu ${goldSpec.cdHours} giờ`, `Class II · Guild Command · ${goldSpec.cdHours}h CD`, `Kelas II · Perintah Grup · jeda ${goldSpec.cdHours}j`)
+                            : t(`Hạng II · Lệnh Hội · mở từ hội cấp ${goldNextReqLv}`, `Class II · Guild Command · unlocks at Lv.${goldNextReqLv}`, `Kelas II · Perintah Grup · buka di Lv.${goldNextReqLv}`),
+                      }),
                     ],
                   }),
                   U('button', {
@@ -5837,173 +6207,30 @@ export function renderGuildModal(rt: GuildUIRuntime) {
               U('p', {
                 class: 'sk-sh-desc',
                 children: t(
-                  `Chủ hội hoặc Phó hội hẹn khung 60 phút (chọn khung 20:00 / 21:00 hoặc bật ngay). Ai mở tiệm đúng giờ được +${goldSpec.customersPct}% khách và +${goldSpec.tipPct}% tip.`,
-                  `Leader or Vice books a 60-minute window (20:00 / 21:00 evening slots or start now). Active members get +${goldSpec.customersPct}% guests & +${goldSpec.tipPct}% tips.`,
-                  `Ketua/Wakil atur sesi 60 menit (jadwal 20:00 / 21:00 atau mulai sekarang). Anggota aktif dapat +${goldSpec.customersPct}% tamu & +${goldSpec.tipPct}% tip.`
+                  'Chủ hội hoặc Phó hội hẹn một khung 60 phút (20:00 hoặc 21:00, hẹn trước 2–48 giờ để mọi người kịp biết). Ai mở tiệm đúng giờ được khách đông và tip cao.',
+                  'Leader or Vice books a 60-minute window (20:00 or 21:00 VN, 2–48h ahead). Active members get extra guests & tips.',
+                  'Ketua/Wakil atur sesi 60 menit (20:00 atau 21:00 VN, pesan 2–48 jam sebelumnya). Anggota aktif dapat lebih banyak tamu & tip.'
                 ),
               }),
-              U('div', {
-                class: 'sk-fxrow now',
-                children: [
-                  U('small', { children: t(`Hiện tại · bậc ${goldTier} (60 phút)`, `Current · Tier ${goldTier} (60m)`, `Saat ini · Lv.${goldTier} (60m)`) }),
-                  U('b', { children: t(`+${goldSpec.customersPct}% khách · +${goldSpec.tipPct}% tip`, `+${goldSpec.customersPct}% guests · +${goldSpec.tipPct}% tip`, `+${goldSpec.customersPct}% tamu · +${goldSpec.tipPct}% tip`) }),
-                ],
-              }),
-              goldActive || (goldScheduled && goldState)
-                ? U('div', {
-                    class: 'sk-cmd',
-                    children: [
-                      U('div', {
-                        class: 'sk-sched',
-                        children: [
-                          pxImg(U, 'sun', 2),
-                          U('span', {
-                            children: goldActive
-                              ? t(
-                                  `Đang diễn ra Giờ Vàng Bậc ${activeGoldSpec.tier} · còn ${fmtCountdownHMS(activeBuffs.goldHourEndsAt - tickNow, lang)}`,
-                                  `Golden Hour T${activeGoldSpec.tier} active · ${fmtCountdownHMS(activeBuffs.goldHourEndsAt - tickNow, lang)} left`,
-                                  `Jam Emas L${activeGoldSpec.tier} aktif · sisa ${fmtCountdownHMS(activeBuffs.goldHourEndsAt - tickNow, lang)}`
-                                )
-                              : t(
-                                  `Đã hẹn: ${fmtClockDateVn(goldState?.startAt, lang)} · +${activeGoldSpec.customersPct}% khách, +${activeGoldSpec.tipPct}% tip`,
-                                  `Booked: ${fmtClockDateVn(goldState?.startAt, lang)} · +${activeGoldSpec.customersPct}% guests, +${activeGoldSpec.tipPct}% tip`,
-                                  `Dijadwal: ${fmtClockDateVn(goldState?.startAt, lang)} · +${activeGoldSpec.customersPct}% tamu, +${activeGoldSpec.tipPct}% tip`
-                                ),
-                          }),
-                        ],
-                      }),
-                      U('p', {
-                        children: t(
-                          `Thành viên thấy lịch này ở Bảng tin. Hồi chiêu ${activeGoldSpec.cdHours} giờ sau khi kết thúc.`,
-                          `Members see this in News. ${activeGoldSpec.cdHours}-hour cooldown after it ends.`,
-                          `Anggota lihat jadwal di Info. Jeda ${activeGoldSpec.cdHours} jam setelah selesai.`
-                        ),
-                      }),
-                      !goldActive &&
-                        goldScheduled &&
-                        goldState &&
-                        isStaff &&
-                        U('div', {
-                          class: 'row',
-                          children: U('button', {
-                            type: 'button',
-                            class: `btn ${confirmKey === 'goldcancel' ? 'btn-red' : 'btn-gray'} tiny`,
-                            disabled: Boolean(busyKey),
-                            onClick: handleGoldCancel,
-                            children:
-                              confirmKey === 'goldcancel'
-                                ? t('Bấm lần nữa để hủy', 'Tap again to cancel', 'Tekan lagi utk batal')
-                                : t(
-                                    `Hủy lịch · hoàn ${h(goldCancelRefund)} quỹ`,
-                                    `Cancel · refund ${h(goldCancelRefund)}`,
-                                    `Batal · kembali ${h(goldCancelRefund)}`
-                                  ),
-                          }),
-                        }),
-                    ],
-                  })
-                : isStaff && allOpts.length > 0
-                  ? U('div', {
-                      class: 'sk-cmd',
-                      children: [
-                        U('p', {
-                          children: [
-                            U('b', { children: t('Hẹn Giờ Vàng', 'Schedule Golden Hour', 'Atur Jam Emas') }),
-                            t(' (60 phút). Tốn ', ' (60m). Costs ', ' (60m). Biaya '),
-                            pxTicket(U, 1),
-                            ` ${h(goldSpec.cost)} ${t(`quỹ, hồi chiêu ${goldSpec.cdHours} giờ.`, `fund, ${goldSpec.cdHours}h cooldown.`, `kas, jeda ${goldSpec.cdHours} jam.`)}`,
-                          ],
-                        }),
-                        goldCdRemainMs > 0 &&
-                          U('p', {
-                            style: { color: '#9a3412' },
-                            children: t(
-                              `Bật ngay đang hồi chiêu (còn ${fmtCountdownHMS(goldCdRemainMs, lang)}), nhưng có thể đặt trước khung giờ tối bên dưới.`,
-                              `Instant start on cooldown (${fmtCountdownHMS(goldCdRemainMs, lang)}), or pre-book an evening slot below.`,
-                              `Mulai langsung jeda (${fmtCountdownHMS(goldCdRemainMs, lang)}), atau pesan slot malam di bawah.`
-                            ),
-                          }),
-                        U('div', {
-                          class: 'opts',
-                          role: 'group',
-                          'aria-label': t('Chọn giờ', 'Pick start time', 'Pilih waktu'),
-                          children: allOpts.map((opt) =>
-                            U('button', {
-                              key: String(opt.value),
-                              type: 'button',
-                              'aria-pressed': activePick === opt.value ? 'true' : 'false',
-                              onClick: () => {
-                                H.play('tap');
-                                setGoldOptDelay(opt.value);
-                                setConfirmKey('');
-                              },
-                              children: opt.label,
-                            })
-                          ),
-                        }),
-                        U('div', {
-                          class: 'row',
-                          children: [
-                            U('button', {
-                              type: 'button',
-                              class: `btn ${confirmKey === 'gold' ? 'btn-green' : 'btn-orange'}`,
-                              disabled: !canAfford || Boolean(busyKey),
-                              onClick: () => handleGoldSchedule(activePick),
-                              children: [
-                                pxImg(U, 'sun', 1),
-                                confirmKey === 'gold'
-                                  ? t('Bấm lần nữa để hẹn', 'Tap again to confirm', 'Tekan lagi utk konfirmasi')
-                                  : `${t('Hẹn', 'Book', 'Jadwal')}: ${selLabel}`,
-                              ],
-                            }),
-                            !canAfford &&
-                              U('span', {
-                                class: 'sk-why2',
-                                children: t(
-                                  `Thiếu ${h(goldSpec.cost - perks.fund)} quỹ`,
-                                  `Need ${h(goldSpec.cost - perks.fund)} more fund`,
-                                  `Kurang ${h(goldSpec.cost - perks.fund)} kas`
-                                ),
-                              }),
-                          ],
-                        }),
-                      ],
-                    })
-                  : goldCdRemainMs > 0
-                    ? U('div', {
-                        class: 'sk-cmd',
-                        children: [
-                          U('div', {
-                            class: 'sk-sched',
-                            children: [
-                              pxImg(U, 'clock', 2),
-                              U('span', {
-                                children: t(
-                                  `Đang hồi chiêu · mở lại sau ${fmtCountdownHMS(goldCdRemainMs, lang)}`,
-                                  `On cooldown · ready in ${fmtCountdownHMS(goldCdRemainMs, lang)}`,
-                                  `Masa jeda · siap dlm ${fmtCountdownHMS(goldCdRemainMs, lang)}`
-                                ),
-                              }),
-                            ],
-                          }),
-                        ],
-                      })
-                    : U('div', {
-                        class: 'sk-cmd',
-                        children: U('p', {
-                          children: t(
-                            `Chỉ Chủ hội và Phó hội hẹn được Giờ Vàng. Bậc ${goldTier} tốn ${h(goldSpec.cost)} quỹ, hồi chiêu ${goldSpec.cdHours} giờ.`,
-                            `Only Leader & Vice can schedule Golden Hour (Tier ${goldTier}: ${h(goldSpec.cost)} fund, ${goldSpec.cdHours}h cooldown).`,
-                            `Hanya Ketua & Wakil yg bisa atur Jam Emas (Lv.${goldTier}: ${h(goldSpec.cost)} kas, jeda ${goldSpec.cdHours} jam).`
-                          ),
-                        }),
-                      }),
+              goldTier > 0 &&
+                U('div', {
+                  class: 'sk-fxrow now',
+                  children: [
+                    U('small', { children: t(`Hiện tại · bậc ${goldTier} (60 phút)`, `Current · Tier ${goldTier} (60m)`, `Saat ini · Lv.${goldTier} (60m)`) }),
+                    U('b', { children: t(`+${goldSpec.customersPct}% khách · +${goldSpec.tipPct}% tip`, `+${goldSpec.customersPct}% guests · +${goldSpec.tipPct}% tip`, `+${goldSpec.customersPct}% tamu · +${goldSpec.tipPct}% tip`) }),
+                  ],
+                }),
               !goldMax &&
                 nextSpec &&
                 U('div', {
                   class: 'sk-fxrow nxt',
                   children: [
-                    U('small', { children: t(`Nâng bậc ${goldTier + 1}`, `Upgrade Tier ${goldTier + 1}`, `Upgrade Lv.${goldTier + 1}`) }),
+                    U('small', {
+                      children:
+                        goldTier === 0
+                          ? t('Mở khóa bậc 1', 'Unlock Tier 1', 'Buka Lv.1')
+                          : t(`Bậc ${goldTier + 1}`, `Tier ${goldTier + 1}`, `Lv.${goldTier + 1}`),
+                    }),
                     U('b', {
                       children: t(
                         `+${nextSpec.customersPct}% khách · +${nextSpec.tipPct}% tip · hồi ${nextSpec.cdHours}g`,
@@ -6015,40 +6242,273 @@ export function renderGuildModal(rt: GuildUIRuntime) {
                 }),
               !goldMax &&
                 !isBuildingGold &&
-                isStaff &&
-                [
-                  goldUpWhy
-                    ? [
+                U('div', {
+                  class: 'sk-needs',
+                  role: 'list',
+                  children: [
+                    U('div', {
+                      role: 'listitem',
+                      class: perks.fund >= goldNextCost ? 'ok' : 'no',
+                      children: [
+                        U('small', { children: t('Quỹ', 'Fund', 'Kas') }),
+                        U('b', { children: [pxTicket(U, 1), h(goldNextCost)] }),
+                        U('i', {
+                          children:
+                            perks.fund >= goldNextCost
+                              ? t('✓ đủ', '✓ ok', '✓ cukup')
+                              : t(`thiếu ${h(goldNextCost - perks.fund)}`, `need ${h(goldNextCost - perks.fund)}`, `kurang ${h(goldNextCost - perks.fund)}`),
+                        }),
+                      ],
+                    }),
+                    U('div', {
+                      role: 'listitem',
+                      class: levelInfo.level >= goldNextReqLv ? 'ok' : 'no',
+                      children: [
+                        U('small', { children: t('Cấp hội', 'Guild Lv', 'Lv Grup') }),
+                        U('b', { children: String(goldNextReqLv) }),
+                        U('i', {
+                          children:
+                            levelInfo.level >= goldNextReqLv
+                              ? t('✓ đủ', '✓ ok', '✓ cukup')
+                              : t(`hiện ${levelInfo.level}`, `now ${levelInfo.level}`, `kini ${levelInfo.level}`),
+                        }),
+                      ],
+                    }),
+                    U('div', {
+                      role: 'listitem',
+                      class: !workshopsFull ? 'ok' : 'no',
+                      children: [
+                        U('small', { children: t('Thời gian xây', 'Build time', 'Waktu') }),
+                        U('b', { children: fmtMins(goldNextMins, lang) }),
+                        U('i', {
+                          children: !workshopsFull
+                            ? t('✓ xưởng rảnh', '✓ workshop free', '✓ bengkel kosong')
+                            : t('xưởng bận', 'workshop busy', 'bengkel sibuk'),
+                        }),
+                      ],
+                    }),
+                  ],
+                }),
+              goldMax
+                ? U('p', {
+                    class: 'sk-doneline',
+                    children: [pxImg(U, 'check', 1), ' ', t('Đã đạt bậc tối đa', 'Max tier reached', 'Level maksimal tercapai')],
+                  })
+                : isBuildingGold
+                  ? U('p', {
+                      class: 'sk-doneline build',
+                      children: [
+                        pxImg(U, 'clock', 1),
+                        ' ',
+                        t(
+                          `Đang xây bậc ${goldJob?.targetTier || goldTier + 1}, xem đồng hồ ở trên danh sách`,
+                          `Building tier ${goldJob?.targetTier || goldTier + 1}, check timer above`,
+                          `Membangun Lv.${goldJob?.targetTier || goldTier + 1}, lihat timer di atas`
+                        ),
+                      ],
+                    })
+                  : isStaff
+                    ? goldUpWhy
+                      ? [
+                          U('button', {
+                            type: 'button',
+                            class: 'btn btn-gray big',
+                            disabled: true,
+                            children:
+                              goldTier === 0
+                                ? t('Mở khóa bậc 1', 'Unlock Tier 1', 'Buka Lv.1')
+                                : t(`Nâng lên bậc ${goldTier + 1}`, `Upgrade to Tier ${goldTier + 1}`, `Upgrade ke Lv.${goldTier + 1}`),
+                          }),
+                          U('p', { class: 'sk-why2', children: goldUpWhy }),
+                        ]
+                      : U('button', {
+                          type: 'button',
+                          class: `btn ${goldUpArmed ? 'btn-green' : 'btn-orange'} big`,
+                          disabled: Boolean(busyKey),
+                          onClick: () => handlePerkStart('gold'),
+                          children: goldUpArmed
+                            ? t(
+                                `Bấm lần nữa để xác nhận · −${h(goldNextCost)} quỹ`,
+                                `Tap again to confirm · −${h(goldNextCost)} fund`,
+                                `Tekan lagi utk konfirmasi · −${h(goldNextCost)} kas`
+                              )
+                            : goldTier === 0
+                              ? t(
+                                  `Mở khóa bậc 1 · −${h(goldNextCost)} quỹ`,
+                                  `Unlock Tier 1 · −${h(goldNextCost)} fund`,
+                                  `Buka Lv.1 · −${h(goldNextCost)} kas`
+                                )
+                              : t(
+                                  `Nâng lên bậc ${goldTier + 1} · −${h(goldNextCost)} quỹ`,
+                                  `Upgrade to Tier ${goldTier + 1} · −${h(goldNextCost)} fund`,
+                                  `Upgrade ke Lv.${goldTier + 1} · −${h(goldNextCost)} kas`
+                                ),
+                        })
+                    : [
                         U('button', {
                           type: 'button',
-                          class: 'btn btn-gray big',
-                          disabled: true,
+                          class: 'btn btn-blue big',
+                          'aria-pressed': myVotedGold ? 'true' : 'false',
+                          disabled: Boolean(busyKey),
+                          onClick: () => handlePerkVote('gold'),
+                          children: `${myVotedGold ? '✓ ' : ''}${
+                            mine.role === 'vice'
+                              ? myVotedGold
+                                ? t('Đã đề xuất', 'Proposed', 'Diusulkan')
+                                : t('Đề xuất cho Chủ hội', 'Propose to Leader', 'Usulkan ke Ketua')
+                              : myVotedGold
+                                ? t('Đã bình chọn', 'Voted', 'Sudah memilih')
+                                : t('Bình chọn', 'Vote', 'Pilih')
+                          }`,
+                        }),
+                        U('p', {
+                          class: 'sk-why2',
+                          style: { color: '#6a5a40' },
                           children: t(
-                            `Nâng Giờ Vàng lên bậc ${goldTier + 1} · ${h(goldNextCost)} quỹ (${fmtMins(goldNextMins, lang)})`,
-                            `Upgrade Golden Hour Tier ${goldTier + 1} · ${h(goldNextCost)} fund (${fmtMins(goldNextMins, lang)})`,
-                            `Upgrade Jam Emas Lv.${goldTier + 1} · ${h(goldNextCost)} kas (${fmtMins(goldNextMins, lang)})`
+                            `${goldVotes} phiếu · Chủ hội quyết định`,
+                            `${goldVotes} votes · Leader decides`,
+                            `${goldVotes} suara · Ketua menentukan`
                           ),
                         }),
-                        U('p', { class: 'sk-why2', children: goldUpWhy }),
-                      ]
-                    : U('button', {
-                        type: 'button',
-                        class: `btn ${goldUpArmed ? 'btn-green' : 'btn-orange'} big`,
-                        disabled: Boolean(busyKey),
-                        onClick: () => handlePerkStart('gold'),
-                        children: goldUpArmed
-                          ? t(
-                              `Bấm lần nữa để xác nhận · −${h(goldNextCost)} quỹ`,
-                              `Tap again to confirm · −${h(goldNextCost)} fund`,
-                              `Tekan lagi utk konfirmasi · −${h(goldNextCost)} kas`
-                            )
-                          : t(
-                              `Nâng bậc ${goldTier + 1} · −${h(goldNextCost)} quỹ (${fmtMins(goldNextMins, lang)})`,
-                              `Upgrade Tier ${goldTier + 1} · −${h(goldNextCost)} fund (${fmtMins(goldNextMins, lang)})`,
-                              `Upgrade Lv.${goldTier + 1} · −${h(goldNextCost)} kas (${fmtMins(goldNextMins, lang)})`
+                      ],
+              // Chỉ hiện phần Hẹn Giờ Vàng khi đã mở khóa Bậc 1 (1:1 tiemnetco.com: u==="gold" && e>0 ? F1(e) : "")
+              goldTier > 0 &&
+                (goldActive || (goldScheduled && goldState)
+                  ? U('div', {
+                      class: 'sk-cmd',
+                      children: [
+                        U('div', {
+                          class: 'sk-sched',
+                          children: [
+                            pxImg(U, 'gold_clock', 2),
+                            U('span', {
+                              children: goldActive
+                                ? t(
+                                    `Đang diễn ra Giờ Vàng Bậc ${activeGoldSpec.tier} · còn ${fmtCountdownHMS(activeBuffs.goldHourEndsAt - tickNow, lang)}`,
+                                    `Golden Hour T${activeGoldSpec.tier} active · ${fmtCountdownHMS(activeBuffs.goldHourEndsAt - tickNow, lang)} left`,
+                                    `Jam Emas L${activeGoldSpec.tier} aktif · sisa ${fmtCountdownHMS(activeBuffs.goldHourEndsAt - tickNow, lang)}`
+                                  )
+                                : t(
+                                    `Đã hẹn: ${fmtClockDateVn(goldState?.startAt, lang)} · +${activeGoldSpec.customersPct}% khách, +${activeGoldSpec.tipPct}% tip`,
+                                    `Booked: ${fmtClockDateVn(goldState?.startAt, lang)} · +${activeGoldSpec.customersPct}% guests, +${activeGoldSpec.tipPct}% tip`,
+                                    `Dijadwal: ${fmtClockDateVn(goldState?.startAt, lang)} · +${activeGoldSpec.customersPct}% tamu, +${activeGoldSpec.tipPct}% tip`
+                                  ),
+                            }),
+                          ],
+                        }),
+                        U('p', {
+                          children: t(
+                            `Thành viên thấy lịch này ở Bảng tin. Hồi chiêu ${activeGoldSpec.cdHours} giờ sau khi dùng.`,
+                            `Members see this in News. ${activeGoldSpec.cdHours}-hour cooldown after use.`,
+                            `Anggota lihat jadwal di Info. Jeda ${activeGoldSpec.cdHours} jam setelah dipakai.`
+                          ),
+                        }),
+                        !goldActive &&
+                          goldScheduled &&
+                          goldState &&
+                          isStaff &&
+                          U('div', {
+                            class: 'row',
+                            children: U('button', {
+                              type: 'button',
+                              class: `btn ${confirmKey === 'goldcancel' ? 'btn-red' : 'btn-gray'} tiny`,
+                              disabled: Boolean(busyKey),
+                              onClick: handleGoldCancel,
+                              children:
+                                confirmKey === 'goldcancel'
+                                  ? t('Bấm lần nữa để hủy', 'Tap again to cancel', 'Tekan lagi utk batal')
+                                  : t(
+                                      `Hủy lịch (hoàn 100% · ${h(goldCancelRefund)} quỹ)`,
+                                      `Cancel (100% refund · ${h(goldCancelRefund)})`,
+                                      `Batal (kembali 100% · ${h(goldCancelRefund)})`
+                                    ),
+                            }),
+                          }),
+                      ],
+                    })
+                  : !isStaff
+                    ? U('div', {
+                        class: 'sk-cmd',
+                        children: U('p', {
+                          children: t(
+                            `Chỉ Chủ hội và Phó hội hẹn được Giờ Vàng. Mỗi lần tốn ${h(goldSpec.cost)} quỹ, hồi chiêu ${goldSpec.cdHours} giờ.`,
+                            `Only Leader & Vice can schedule Golden Hour. Costs ${h(goldSpec.cost)} fund, ${goldSpec.cdHours}h cooldown.`,
+                            `Hanya Ketua & Wakil yg bisa atur Jam Emas. Biaya ${h(goldSpec.cost)} kas, jeda ${goldSpec.cdHours} jam.`
+                          ),
+                        }),
+                      })
+                    : allOpts.length > 0
+                      ? U('div', {
+                          class: 'sk-cmd',
+                          children: [
+                            U('p', {
+                              children: [
+                                U('b', { children: t('Hẹn Giờ Vàng', 'Schedule Golden Hour', 'Atur Jam Emas') }),
+                                t(
+                                  ' (60 phút, hẹn trước 2–48 giờ để mọi người kịp biết). Tốn ',
+                                  ' (60m, book 2–48h ahead so everyone knows). Costs ',
+                                  ' (60m, pesan 2–48 jam sebelumnya). Biaya '
+                                ),
+                                pxTicket(U, 1),
+                                ` ${h(goldSpec.cost)} ${t(`quỹ, hồi chiêu ${goldSpec.cdHours} giờ.`, `fund, ${goldSpec.cdHours}h cooldown.`, `kas, jeda ${goldSpec.cdHours} jam.`)}`,
+                              ],
+                            }),
+                            U('div', {
+                              class: 'opts',
+                              role: 'group',
+                              'aria-label': t('Chọn giờ', 'Pick start time', 'Pilih waktu'),
+                              children: allOpts.map((opt) =>
+                                U('button', {
+                                  key: String(opt.value),
+                                  type: 'button',
+                                  'aria-pressed': activePick === opt.value ? 'true' : 'false',
+                                  onClick: () => {
+                                    H.play('tap');
+                                    setGoldOptDelay(opt.value);
+                                    setConfirmKey('');
+                                  },
+                                  children: opt.label,
+                                })
+                              ),
+                            }),
+                            U('div', {
+                              class: 'row',
+                              children: [
+                                U('button', {
+                                  type: 'button',
+                                  class: `btn ${confirmKey === 'gold' ? 'btn-green' : 'btn-orange'}`,
+                                  disabled: !canAfford || Boolean(busyKey),
+                                  onClick: () => handleGoldSchedule(activePick),
+                                  children: [
+                                    pxImg(U, 'gold_clock', 1),
+                                    confirmKey === 'gold'
+                                      ? t('Bấm lần nữa để hẹn', 'Tap again to confirm', 'Tekan lagi utk konfirmasi')
+                                      : `${t('Hẹn', 'Book', 'Jadwal')} ${selLabel}`,
+                                  ],
+                                }),
+                                !canAfford &&
+                                  U('span', {
+                                    class: 'sk-why2',
+                                    children: t(
+                                      `Thiếu ${h(goldSpec.cost - perks.fund)} quỹ`,
+                                      `Need ${h(goldSpec.cost - perks.fund)} more fund`,
+                                      `Kurang ${h(goldSpec.cost - perks.fund)} kas`
+                                    ),
+                                  }),
+                              ],
+                            }),
+                          ],
+                        })
+                      : U('div', {
+                          class: 'sk-cmd',
+                          children: U('p', {
+                            children: t(
+                              `Chưa có khung giờ hợp lệ (cần hẹn trước 2–48 giờ${goldNextAt > tickNow ? `, hồi chiêu đến ${fmtClockDateVn(goldNextAt, lang)}` : ''}).`,
+                              `No valid slots yet (must book 2–48h ahead${goldNextAt > tickNow ? `, cooldown until ${fmtClockDateVn(goldNextAt, lang)}` : ''}).`,
+                              `Belum ada jadwal valid (pesan 2–48 jam sebelumnya${goldNextAt > tickNow ? `, jeda hingga ${fmtClockDateVn(goldNextAt, lang)}` : ''}).`
                             ),
-                      }),
-                ],
+                          }),
+                        })),
               U('details', {
                 class: 'sk-tiers2',
                 children: [
@@ -6065,6 +6525,7 @@ export function renderGuildModal(rt: GuildUIRuntime) {
                               t('Bật', 'Cast', 'Aktif'),
                               t('Hồi', 'CD', 'Jeda'),
                               t('Nâng', 'Up', 'Up'),
+                              t('Cấp', 'LvReq', 'Syarat'),
                             ].map((th) => U('th', { key: th, children: th })),
                           }),
                         }),
@@ -6078,7 +6539,8 @@ export function renderGuildModal(rt: GuildUIRuntime) {
                                 U('td', { children: `+${gt.customersPct}% / +${gt.tipPct}%` }),
                                 U('td', { children: h(gt.cost) }),
                                 U('td', { children: `${gt.cdHours}h` }),
-                                U('td', { children: idx === 0 ? t('Sẵn', 'Free', 'Gratis') : h(getGuildPerkCost(goldDef.id, idx)) }),
+                                U('td', { children: h(getGuildPerkCost(goldDef.id, idx)) }),
+                                U('td', { children: String(getGuildPerkLevelReq(goldDef.id, idx)) }),
                               ],
                             })
                           ),
@@ -6564,7 +7026,7 @@ export function renderGuildModal(rt: GuildUIRuntime) {
               alt: itemLabel,
               draggable: false,
             }),
-            U('span', { class: 'pv-floor-tip', children: t('Thăm tiệm', 'Shop Visit', 'Kunjungan') }),
+            U('span', { class: 'pv-floor-tip', children: t('Lề đường tiệm', 'Shop Sidewalk', 'Trotoar Toko') }),
           ],
         });
       }
@@ -6636,7 +7098,7 @@ export function renderGuildModal(rt: GuildUIRuntime) {
                 U('b', { class: 'gd-coins', children: [pxGuildCoin(U, 2), h(mine.coins)] }),
               ],
             }),
-            U('span', { class: 'gd-chip', children: t('Rương tuần: tối đa +250', 'Weekly chests: up to +250', 'Peti mingguan: maks +250') }),
+            U('span', { class: 'gd-chip', children: t('Rương tuần: tối đa +550', 'Weekly chests: up to +550', 'Peti mingguan: maks +550') }),
             U('div', {
               class: 'gd-chips',
               children: U('span', {
@@ -7557,13 +8019,51 @@ export function renderGuildModal(rt: GuildUIRuntime) {
       ],
     });
 
+    const pendingRewardBanner =
+      claimableWeeks.length > 0 || claimableRankWeeks.length > 0
+        ? U('section', {
+            class: 'gd-card info',
+            style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px' },
+            children: [
+              U('div', {
+                children: [
+                  U('b', {
+                    children: t(
+                      `Bạn có ${claimableWeeks.length + claimableRankWeeks.length} phần quà Hội tuần trước chưa nhận!`,
+                      `You have ${claimableWeeks.length + claimableRankWeeks.length} unclaimed Guild reward(s) from previous weeks!`,
+                      `Kamu punya ${claimableWeeks.length + claimableRankWeeks.length} hadiah Grup minggu lalu yang belum diklaim!`
+                    ),
+                  }),
+                  U('p', {
+                    style: { margin: '2px 0 0' },
+                    children: t(
+                      'Quà rương tuần và thưởng Top BXH vẫn nhận được ngay cả khi bạn đã rời hội.',
+                      'Weekly chests and Rank rewards can still be claimed even after leaving a Guild.',
+                      'Peti mingguan dan hadiah Top tetap bisa diklaim meski sudah keluar Grup.'
+                    ),
+                  }),
+                ],
+              }),
+              U('button', {
+                type: 'button',
+                class: 'btn btn-green tiny',
+                onClick: () => {
+                  H.play('tap');
+                  setClaimDismissed(false);
+                },
+                children: t('Nhận quà', 'Claim', 'Klaim'),
+              }),
+            ],
+          })
+        : null;
+
     return U('div', {
       class: 'gd',
       children: [
         browseHead,
         U('div', {
           class: 'gd-body',
-          children: [introOrLock, searchRow, listSection],
+          children: [pendingRewardBanner, introOrLock, searchRow, listSection],
         }),
         U('div', {
           class: 'gd-foot',
@@ -7578,7 +8078,7 @@ export function renderGuildModal(rt: GuildUIRuntime) {
   // ==========================================================================
   const renderClaimModal = () => {
     if (claimDismissed || subView !== 'main' || showIntroModal) return null;
-    if (!guild || !mine) return null;
+    if (!uid) return null;
     const cw = claimableWeeks[0] || null;
     const rw = !cw ? claimableRankWeeks[0] || null : null;
     if (!cw && !rw) return null;
@@ -7586,6 +8086,8 @@ export function renderGuildModal(rt: GuildUIRuntime) {
     if (cw) {
       const chestLbl = getChestLabel(cw.chestId, cw.chestName, lang);
       const claimBusy = busyKey === `claim:${cw.weekKey}:${cw.chestId}`;
+      const cwGuildName = cw.guildName || guild?.name || t('Hội cũ', 'Former Guild', 'Grup lama');
+      const cwGuildTag = cw.guildTag || guild?.tag || '';
       return U('div', {
         class: 'lb-help-backdrop',
         style: { zIndex: 1200 },
@@ -7605,7 +8107,7 @@ export function renderGuildModal(rt: GuildUIRuntime) {
                 U('div', {
                   class: 'lb-titles',
                   children: [
-                    U('small', { children: `${cw.guildName || guild.name} ${cw.guildTag ? `[${cw.guildTag}]` : `[${guild.tag}]`}` }),
+                    U('small', { children: cwGuildTag ? `${cwGuildName} [${cwGuildTag}]` : cwGuildName }),
                     U('h2', { class: 'lb-title', children: t('Quà Rương Tuần Trước!', 'Last Week Chest!', 'Peti Minggu Lalu!') }),
                   ],
                 }),
@@ -7685,6 +8187,8 @@ export function renderGuildModal(rt: GuildUIRuntime) {
 
     if (rw) {
       const claimBusy = busyKey === `claimRank:${rw.weekKey}`;
+      const rwGuildName = rw.guildName || guild?.name || t('Hội cũ', 'Former Guild', 'Grup lama');
+      const rwGuildTag = rw.guildTag || guild?.tag || '';
       return U('div', {
         class: 'lb-help-backdrop',
         style: { zIndex: 1200 },
@@ -7704,7 +8208,7 @@ export function renderGuildModal(rt: GuildUIRuntime) {
                 U('div', {
                   class: 'lb-titles',
                   children: [
-                    U('small', { children: `${rw.guildName || guild.name} [${rw.guildTag || guild.tag}]` }),
+                    U('small', { children: rwGuildTag ? `${rwGuildName} [${rwGuildTag}]` : rwGuildName }),
                     U('h2', { class: 'lb-title', children: t(`Thưởng Hạng #${rw.rank} Hội!`, `Guild Rank #${rw.rank} Reward!`, `Hadiah Juara #${rw.rank}!`) }),
                   ],
                 }),
@@ -7750,7 +8254,7 @@ export function renderGuildModal(rt: GuildUIRuntime) {
                     class: 'gd-title-won',
                     children: [
                       U('small', { children: t('Danh hiệu 1 tuần mở khóa:', '1-Week Title Unlocked:', 'Gelar 1 Minggu Terbuka:') }),
-                      renderGuildRankTitle(U, rw.title, lang, { tag: rw.guildTag || guild.tag }),
+                      renderGuildRankTitle(U, rw.title, lang, { tag: rwGuildTag }),
                     ],
                   }),
                 U('div', {
@@ -7796,12 +8300,12 @@ export function renderGuildModal(rt: GuildUIRuntime) {
       return p ? p.values[p.values.length - 1] : 0;
     };
     const introSkillTiles: Array<[string, string, string]> = [
-      ['fan', t('Độ mát', 'Cooling', 'Sejuk'), t(`tới +${maxPerkVal('cool')}%`, `up to +${maxPerkVal('cool')}%`, `hingga +${maxPerkVal('cool')}%`)],
+      ['icedtea', t('Trà đá', 'Iced tea', 'Es teh'), t(`tới +${maxPerkVal('cool')}%`, `up to +${maxPerkVal('cool')}%`, `hingga +${maxPerkVal('cool')}%`)],
       ['bolt', t('Tiền điện', 'Utilities', 'Listrik'), t(`tới −${maxPerkVal('fixed')}%`, `up to −${maxPerkVal('fixed')}%`, `hingga −${maxPerkVal('fixed')}%`)],
       ['receipt', t('Thuế', 'Tax', 'Pajak'), t(`tới −${maxPerkVal('tax')}%`, `up to −${maxPerkVal('tax')}%`, `hingga −${maxPerkVal('tax')}%`)],
       ['people', t('Khách', 'Guests', 'Tamu'), t(`tới +${maxPerkVal('customers')}%`, `up to +${maxPerkVal('customers')}%`, `hingga +${maxPerkVal('customers')}%`)],
       ['money', t('Doanh thu', 'Revenue', 'Omzet'), t(`tới +${maxPerkVal('rev')}%`, `up to +${maxPerkVal('rev')}%`, `hingga +${maxPerkVal('rev')}%`)],
-      ['book', t('Chất lượng', 'Quality', 'Kualitas'), t(`tới +${maxPerkVal('quality')}%`, `up to +${maxPerkVal('quality')}%`, `hingga +${maxPerkVal('quality')}%`)],
+      ['craft_cup', t('Chất lượng', 'Quality', 'Kualitas'), t(`tới +${maxPerkVal('quality')}%`, `up to +${maxPerkVal('quality')}%`, `hingga +${maxPerkVal('quality')}%`)],
     ];
     const timeSteps: Array<[string, string, number]> = [
       ['30', t('phút', 'min', 'mnt'), 1],
@@ -8106,7 +8610,7 @@ export function renderGuildModal(rt: GuildUIRuntime) {
     } else {
       content = renderGateOrJoin();
     }
-  } else if (subView === 'settings' && canOpenGuildSettings(isAdmin, Boolean(guild))) {
+  } else if (subView === 'settings' && canOpenGuildSettings(isAdmin, Boolean(guild), isLeader)) {
     content = renderSettingsView();
   } else if (subView === 'rename' && isLeader) {
     content = renderRenameForm();
@@ -8738,7 +9242,7 @@ export function getMyGuildPublicBadge() {
   if (!cachedSnap?.exists || !cachedSnap?.guild || !cachedSnap?.mine) return null;
   const lv = computeGuildLevelFromXp(cachedSnap.guild.xp || 0).level;
   const rt = cachedSnap.mine.rankTitle;
-  const activeRt = rt && (!rt.expiresAt || rt.expiresAt > Date.now()) ? rt : undefined;
+  const activeRt = rt && (!rt.expiresAt || rt.expiresAt > serverNow()) ? rt : undefined;
   return {
     tag: cachedSnap.guild.tag,
     color: cachedSnap.guild.color,
@@ -8758,6 +9262,8 @@ if (typeof window !== 'undefined') {
     isOpen: isGuildModalOpen,
     subscribe: subscribeGuildModal,
     isMember: isGuildMember,
+    hydrateOnce: hydrateGuildStateOnce,
+    onSaveDelta: handleGuildSaveDelta,
     getActiveBuffs: getGuildActiveBuffs,
     getActiveBuffDetails: getGuildActiveBuffDetails,
     getMyPublicBadge: getMyGuildPublicBadge,
@@ -8772,7 +9278,7 @@ if (typeof window !== 'undefined') {
       opts?: { sm?: boolean; tag?: string }
     ) => {
       if (!title || !title.id) return null;
-      if (title.expiresAt && Number(title.expiresAt) > 0 && Number(title.expiresAt) <= Date.now()) return null;
+      if (title.expiresAt && Number(title.expiresAt) > 0 && Number(title.expiresAt) <= serverNow()) return null;
       return U('span', {
         class: 'ttc-gd-inline',
         children: renderGuildRankTitle(U, title, normalizeGuildLang(lang || getFallbackGuildLang()), opts),
@@ -8793,6 +9299,7 @@ if (typeof window !== 'undefined') {
     MIN_LEVEL: GUILD_MIN_LEVEL,
     iconSpriteUrl,
     flagSpriteUrl,
+    drawStreetGuildFlag,
     frameFlagUrl,
   };
 }

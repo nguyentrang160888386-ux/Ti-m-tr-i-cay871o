@@ -2029,6 +2029,9 @@ class TtcCloudManager {
               }
               await this.reconcileAfterAuth(u, false);
               this.scheduleLateNightGuildSave();
+              try {
+                (window as any).__TTC_GUILD?.hydrateOnce?.(u.uid);
+              } catch {}
             } finally {
               this._authReconcilePending = false;
               this.emit();
@@ -12326,7 +12329,12 @@ class TtcCloudManager {
       this.bridge.stampCloudRevision?.(rev, at);
     } catch {}
     this.lastSyncedAt = at;
-    this.lastSyncedSaveCode = '';
+    try {
+      const latest = this.bridge.getLocalExport?.();
+      this.lastSyncedSaveCode = latest?.code || '';
+    } catch {
+      this.lastSyncedSaveCode = '';
+    }
   }
 
   /**
@@ -13259,6 +13267,11 @@ class TtcCloudManager {
       this.lastAutoSyncedDay = day;
       this.lastAutoSyncHash = this.computeAutoSyncHash(refreshed.fingerprint, day, level, money);
       this.lastSyncedSaveCode = this.bridge.getLocalExport()?.code || refreshed.code;
+      if (commitRes.guildDelta) {
+        try {
+          (window as any).__TTC_GUILD?.onSaveDelta?.(commitRes.guildDelta);
+        } catch {}
+      }
     } else if (commitRes?.code === 'SESSION_REPLACED') {
       this.resetSaveAuditState();
       revertLocalRevision();

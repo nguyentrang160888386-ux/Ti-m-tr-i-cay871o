@@ -173,6 +173,14 @@ function buildSyntheticShopState(profile: PublicVisitProfile, isNight: boolean):
       },
     },
     flags: {},
+    _visitGuildFlag:
+      profile.guild?.equippedFlag
+        ? {
+            color: profile.guild.guildColor || '#e11d48',
+            icon: profile.guild.guildIcon || 'crown',
+            tag: profile.guild.guildTag || '',
+          }
+        : null,
     shop: {
       opened: true,
       closed: false,

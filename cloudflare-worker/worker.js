@@ -3141,11 +3141,26 @@ async function handleSaveCommit(request, env, user, ctx) {
 
   const prevSavedDay = Math.max(0, Math.floor(Number(existingCloud?.day) || 0));
   const prevSavedAt = Math.max(0, Math.floor(Number(existingCloud?.updatedAt || existingCloud?.savedAt) || 0));
-  const guildDeltaDays = prevSavedDay > 0 ? Math.max(0, Math.min(5, day - prevSavedDay)) : 0;
+  const guildDeltaDays = prevSavedDay > 0 ? Math.max(0, Math.min(GUILD_DAY_CAP_SRV, day - prevSavedDay)) : 0;
   const guildPrevState =
     existingCloud && existingCloud.fingerprint === fingerprint
       ? prevCloudState || (body.inGuild && existingCloud.saveCode ? await decodeSaveCodeServer(existingCloud.saveCode).catch(() => null) : null)
       : null;
+
+  const guildSavePromise = body.inGuild
+    ? recordGuildSaveProgressServer(
+        env,
+        user.uid,
+        shopName,
+        level,
+        guildDeltaDays,
+        incomingState,
+        guildPrevState,
+        nowMs,
+        ctx,
+        prevSavedAt,
+      ).catch(() => null)
+    : Promise.resolve(null);
 
   runBg(
     ctx,
@@ -3155,22 +3170,25 @@ async function handleSaveCommit(request, env, user, ctx) {
       unackedGrants.money > 0 || unackedGrants.fruit > 0
         ? ackServerGrants(env, user.uid, totalGrants.money, totalGrants.fruit)
         : Promise.resolve(),
-      body.inGuild
-        ? recordGuildSaveProgressServer(
-            env,
-            user.uid,
-            shopName,
-            level,
-            guildDeltaDays,
-            incomingState,
-            guildPrevState,
-            nowMs,
-            ctx,
-            prevSavedAt,
-          ).catch(() => null)
-        : Promise.resolve(),
+      guildSavePromise,
     ]),
   );
+
+  const guildSaveRes = body.inGuild
+    ? await Promise.race([
+        guildSavePromise,
+        new Promise((resolve) => setTimeout(() => resolve(null), 1200)),
+      ])
+    : null;
+  const guildDelta =
+    guildSaveRes && (guildSaveRes.ptsEarned > 0 || guildSaveRes.tasksCompletedNow > 0 || guildSaveRes.addDays > 0)
+      ? {
+          ptsEarned: Math.max(0, Math.floor(Number(guildSaveRes.ptsEarned) || 0)),
+          tasksCompletedNow: Math.max(0, Math.floor(Number(guildSaveRes.tasksCompletedNow) || 0)),
+          addDays: Math.max(0, Math.floor(Number(guildSaveRes.addDays) || 0)),
+          completedLabels: Array.isArray(guildSaveRes.completedLabels) ? guildSaveRes.completedLabels.slice(0, 6) : [],
+        }
+      : null;
 
   return jsonResp(request, {
     ok: true,
@@ -3183,6 +3201,7 @@ async function handleSaveCommit(request, env, user, ctx) {
     money,
     level,
     shopName,
+    ...(guildDelta ? { guildDelta } : {}),
   });
 }
 
@@ -12774,16 +12793,16 @@ const GUILD_GOLD_LEAD_MIN_MS_SRV = 2 * 3600 * 1000;
 const GUILD_GOLD_LEAD_MAX_MS_SRV = 48 * 3600 * 1000;
 
 const GUILD_GOLD_TIERS_SRV = [
-  { tier: 1, cost: 600, cdHours: 48, customersPct: 4, tipPct: 2, durMin: 60 },
-  { tier: 2, cost: 650, cdHours: 45, customersPct: 5, tipPct: 2, durMin: 60 },
-  { tier: 3, cost: 750, cdHours: 42, customersPct: 6, tipPct: 3, durMin: 60 },
-  { tier: 4, cost: 850, cdHours: 39, customersPct: 7, tipPct: 3, durMin: 60 },
-  { tier: 5, cost: 950, cdHours: 36, customersPct: 8, tipPct: 4, durMin: 60 },
-  { tier: 6, cost: 1100, cdHours: 33, customersPct: 10, tipPct: 5, durMin: 60 },
-  { tier: 7, cost: 1250, cdHours: 30, customersPct: 11, tipPct: 5, durMin: 60 },
-  { tier: 8, cost: 1400, cdHours: 28, customersPct: 12, tipPct: 6, durMin: 60 },
-  { tier: 9, cost: 1600, cdHours: 26, customersPct: 14, tipPct: 7, durMin: 60 },
-  { tier: 10, cost: 1800, cdHours: 24, customersPct: 15, tipPct: 8, durMin: 60 },
+  { tier: 1, cost: 600, cdHours: 48, customersPct: 6, tipPct: 3, durMin: 60 },
+  { tier: 2, cost: 700, cdHours: 42, customersPct: 9, tipPct: 4, durMin: 60 },
+  { tier: 3, cost: 800, cdHours: 36, customersPct: 12, tipPct: 6, durMin: 60 },
+  { tier: 4, cost: 900, cdHours: 32, customersPct: 15, tipPct: 7, durMin: 60 },
+  { tier: 5, cost: 1000, cdHours: 30, customersPct: 18, tipPct: 9, durMin: 60 },
+  { tier: 6, cost: 1100, cdHours: 28, customersPct: 20, tipPct: 10, durMin: 60 },
+  { tier: 7, cost: 1200, cdHours: 27, customersPct: 23, tipPct: 12, durMin: 60 },
+  { tier: 8, cost: 1400, cdHours: 26, customersPct: 26, tipPct: 13, durMin: 60 },
+  { tier: 9, cost: 1600, cdHours: 25, customersPct: 28, tipPct: 14, durMin: 60 },
+  { tier: 10, cost: 1800, cdHours: 24, customersPct: 30, tipPct: 15, durMin: 60 },
 ];
 
 function getGuildGoldTierSpecSrv(tier) {
@@ -12827,19 +12846,19 @@ const GUILD_PERK_COSTS_II_SRV = [450, 850, 1400, 2200, 3200, 4600, 6500, 9000, 1
 const GUILD_PERK_COSTS_III_SRV = [650, 1200, 2000, 3200, 4800, 6800, 9500, 13000, 18000, 26000];
 
 const GUILD_PERKS_SRV = {
-  cool: { name: 'Phun Sương Trái Cây', maxTier: 10, reqLevels: GUILD_PERK_REQ_I_SRV, costs: GUILD_PERK_COSTS_I_SRV, buildMins: GUILD_PERK_BUILD_MINS_SRV },
+  cool: { name: 'Trà Đá Miễn Phí', maxTier: 10, reqLevels: GUILD_PERK_REQ_I_SRV, costs: GUILD_PERK_COSTS_I_SRV, buildMins: GUILD_PERK_BUILD_MINS_SRV },
   fixed: { name: 'Hợp Đồng Điện Nước', maxTier: 10, reqLevels: GUILD_PERK_REQ_I_SRV, costs: GUILD_PERK_COSTS_I_SRV, buildMins: GUILD_PERK_BUILD_MINS_SRV },
   prep: { name: 'Bếp Nhanh Tay', maxTier: 10, reqLevels: GUILD_PERK_REQ_I_SRV, costs: GUILD_PERK_COSTS_I_SRV, buildMins: GUILD_PERK_BUILD_MINS_SRV },
   supply: { name: 'Đi Chợ Chung', maxTier: 10, reqLevels: GUILD_PERK_REQ_I_SRV, costs: GUILD_PERK_COSTS_I_SRV, buildMins: GUILD_PERK_BUILD_MINS_SRV, soon: true },
   tax: { name: 'Kế Toán Hội', maxTier: 10, reqLevels: GUILD_PERK_REQ_III_SRV, costs: GUILD_PERK_COSTS_III_SRV, buildMins: GUILD_PERK_BUILD_MINS_SRV },
   customers: { name: 'Loa Chiêu Khách', maxTier: 10, reqLevels: GUILD_PERK_REQ_III_SRV, costs: GUILD_PERK_COSTS_III_SRV, buildMins: GUILD_PERK_BUILD_MINS_SRV },
   rev: { name: 'Sổ Vàng Hội', maxTier: 10, reqLevels: GUILD_PERK_REQ_III_SRV, costs: GUILD_PERK_COSTS_III_SRV, buildMins: GUILD_PERK_BUILD_MINS_SRV },
-  tip: { name: 'Nụ Cười Sài Gòn', maxTier: 10, reqLevels: GUILD_PERK_REQ_II_SRV, costs: GUILD_PERK_COSTS_II_SRV, buildMins: GUILD_PERK_BUILD_MINS_SRV },
-  patience: { name: 'Mái Hiên Mát Mẻ', maxTier: 10, reqLevels: GUILD_PERK_REQ_II_SRV, costs: GUILD_PERK_COSTS_II_SRV, buildMins: GUILD_PERK_BUILD_MINS_SRV },
+  tip: { name: 'Hũ Tiền Tip', maxTier: 10, reqLevels: GUILD_PERK_REQ_II_SRV, costs: GUILD_PERK_COSTS_II_SRV, buildMins: GUILD_PERK_BUILD_MINS_SRV },
+  patience: { name: 'Mời Thêm Món', maxTier: 10, reqLevels: GUILD_PERK_REQ_II_SRV, costs: GUILD_PERK_COSTS_II_SRV, buildMins: GUILD_PERK_BUILD_MINS_SRV },
   quality: { name: 'Giảng Đường Pha Chế', maxTier: 10, reqLevels: GUILD_PERK_REQ_III_SRV, costs: GUILD_PERK_COSTS_III_SRV, buildMins: GUILD_PERK_BUILD_MINS_SRV },
   reputation: { name: 'Tiếng Lành Đồn Xa', maxTier: 10, reqLevels: GUILD_PERK_REQ_II_SRV, costs: GUILD_PERK_COSTS_II_SRV, buildMins: GUILD_PERK_BUILD_MINS_SRV },
   build: { name: 'Hội Thợ Xây', maxTier: 10, reqLevels: GUILD_PERK_REQ_III_SRV, costs: GUILD_PERK_COSTS_III_SRV, buildMins: GUILD_PERK_BUILD_MINS_SRV, soon: true },
-  gold: { name: 'Giờ Vàng Hội', maxTier: 10, reqLevels: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], costs: [0, 800, 1300, 2000, 3000, 4400, 6200, 8600, 12000, 17000], buildMins: [0, 60, 90, 120, 180, 240, 300, 360, 480, 720], cmd: true },
+  gold: { name: 'Giờ Vàng Hội', maxTier: 10, reqLevels: GUILD_PERK_REQ_II_SRV, costs: GUILD_PERK_COSTS_II_SRV, buildMins: GUILD_PERK_BUILD_MINS_SRV, cmd: true },
   lixi: { name: 'Lì Xì Hội', maxTier: 10, reqLevels: GUILD_PERK_REQ_III_SRV, costs: GUILD_PERK_COSTS_III_SRV, buildMins: GUILD_PERK_BUILD_MINS_SRV, cmd: true, soon: true },
 };
 
@@ -12863,7 +12882,7 @@ const GUILD_SHOP_SRV = {
   util_fruit_50: { kind: 'util', cost: 120, minGuildLevel: 1, weeklyLimit: 3, grant: { fruit: 50, money: 0 }, name: 'Gói +50 Vé Fruit' },
   util_money_500k: { kind: 'util', cost: 150, minGuildLevel: 1, weeklyLimit: 3, grant: { fruit: 0, money: 500000 }, name: 'Túi +500.000đ' },
   util_fruit_150: { kind: 'util', cost: 320, minGuildLevel: 3, weeklyLimit: 2, grant: { fruit: 150, money: 0 }, name: 'Rương +150 Vé Fruit' },
-  util_money_2m: { kind: 'util', cost: 500, minGuildLevel: 4, weeklyLimit: 1, grant: { fruit: 0, money: 2000000 }, name: 'Két +2.000.000đ' },
+  util_money_2m: { kind: 'util', cost: 500, minGuildLevel: 5, weeklyLimit: 1, grant: { fruit: 0, money: 2000000 }, name: 'Két +2.000.000đ' },
 };
 
 const GUILD_LEGACY_SHOP_SRV = {
@@ -12977,10 +12996,12 @@ function normalizeRankTitleObjSrv(raw, nowMs) {
     }
   }
   if (!found) return null;
+  const rawTag = typeof raw.tag === 'string' ? normalizeGuildTagSrv(raw.tag) : '';
   return {
     ...found,
     expiresAt,
     weekKey: typeof raw.weekKey === 'string' && /^\d{4}-W\d{2}$/.test(raw.weekKey) ? raw.weekKey : '',
+    ...(rawTag ? { tag: rawTag } : {}),
   };
 }
 
@@ -13154,6 +13175,50 @@ function guildPubCacheKeySrv(gid) {
   return `guild_pub_v4_${gid}`;
 }
 
+const GUILD_DISBAND_MIN_SRV = 1000;
+const GUILD_BAD_WORDS_ACCENTED_SRV = [
+  'lồn', 'buồi', 'cặc', 'địt', 'đéo', 'đụ', 'đĩ', 'đỉ',
+];
+const GUILD_BAD_WORDS_SRV = [
+  'ditme', 'duma', 'dmm', 'dm', 'dcm', 'dcmm', 'dkm', 'cuccut', 'vkl', 'vcl', 'vl', 'clm', 'clgt', 'cc', 'cl',
+  'fuck', 'fucking', 'shit', 'bitch', 'asshole', 'cunt', 'nigger', 'faggot', 'dick', 'pussy', 'whore', 'slut', 'porn', 'sex', 'xxx',
+];
+const GUILD_BAD_PHRASES_COMPACT_SRV = [
+  'ditme', 'duma', 'cailon', 'concac', 'caibuoi', 'concu', 'matlon', 'nhulon',
+  'fuck', 'bitch', 'asshole', 'nigger', 'faggot',
+];
+
+function stripVietnameseDiacriticsSrv(raw) {
+  return String(raw || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D');
+}
+
+function hasGuildBadWordSrv(raw) {
+  const nfc = String(raw || '').normalize('NFC').toLowerCase();
+  if (!nfc.trim()) return false;
+  const accentedTokens = nfc.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  for (const tk of accentedTokens) {
+    if (GUILD_BAD_WORDS_ACCENTED_SRV.includes(tk)) return true;
+  }
+  const plain = stripVietnameseDiacriticsSrv(nfc).toLowerCase();
+  const tokens = plain.split(/[^a-z0-9]+/).filter(Boolean);
+  for (const tk of tokens) {
+    if (GUILD_BAD_WORDS_SRV.includes(tk)) return true;
+  }
+  const compact = tokens.join('');
+  for (const w of GUILD_BAD_PHRASES_COMPACT_SRV) {
+    if (compact.includes(w)) return true;
+  }
+  return false;
+}
+
+function isValidGuildNameCharsSrv(name) {
+  return /^[\p{L}\p{N}][\p{L}\p{N} ]*$/u.test(String(name || ''));
+}
+
 function normalizeGuildNameSrv(raw) {
   return String(raw || '')
     .replace(/\s+/g, ' ')
@@ -13188,6 +13253,54 @@ function getGuildVnWeekStartMsSrv(nowMs = Date.now()) {
   const startOfTodayVnUtc = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
   const mondayVnUtc = startOfTodayVnUtc - (utcDay - 1) * 86400000;
   return mondayVnUtc - 7 * 3600 * 1000;
+}
+
+function getGuildWeekStartMsFromKeySrv(weekKey) {
+  const m = String(weekKey || '').match(/^(\d{4})-W(\d{2})$/);
+  if (!m) return 0;
+  const year = Number(m[1]);
+  const week = Number(m[2]);
+  if (!Number.isFinite(year) || !Number.isFinite(week) || week < 1 || week > 53) return 0;
+  const jan4 = new Date(Date.UTC(year, 0, 4));
+  const jan4Day = jan4.getUTCDay() || 7;
+  const week1MondayUtc = Date.UTC(year, 0, 4 - (jan4Day - 1));
+  return week1MondayUtc + (week - 1) * 7 * 86400000 - 7 * 3600 * 1000;
+}
+
+function isNearSundayVnCutoffSrv(nowMs) {
+  const d = new Date(nowMs + 7 * 3600 * 1000);
+  return d.getUTCDay() === 0 && d.getUTCHours() === 23 && d.getUTCMinutes() >= 50;
+}
+
+function updateGuildWeekPeakSizeBg(env, gid, memberCount, curWeekKey, nowMs, ctx) {
+  if (!isValidGuildIdSrv(gid) || !curWeekKey) return;
+  const targetEff = getGuildEffectiveSizeSrv(memberCount);
+  const base = guildBasePathSrv(gid);
+  runBg(
+    ctx,
+    rtdbCas(env, `${base}/week`, (cur) => {
+      if (!cur || typeof cur !== 'object' || cur.key !== curWeekKey) return { __abort: true };
+      const curEff = getGuildEffectiveSizeSrv(cur.size || 15);
+      if (targetEff <= curEff) return { __abort: true };
+      return { __value: { ...cur, size: targetEff, updatedAt: nowMs } };
+    }).catch(() => null),
+  );
+}
+
+function sanitizeGuildOpIdSrv(raw) {
+  const s = String(raw || '').trim();
+  return /^[a-zA-Z0-9_-]{6,64}$/.test(s) ? s : '';
+}
+
+function appendGuildUnclaimedGrantSrv(existing, entry, nowMs) {
+  const cutoff = nowMs - 14 * 86400000;
+  const list = Array.isArray(existing)
+    ? existing.filter((g) => g && typeof g === 'object' && typeof g.id === 'string' && Number(g.at) > cutoff)
+    : [];
+  if (entry && entry.id && !list.some((g) => g.id === entry.id)) {
+    list.push(entry);
+  }
+  return list.slice(-8);
 }
 
 function formatGuildRemainSrv(ms) {
@@ -13271,7 +13384,7 @@ function buildPublicGuildBadgeSrv(meta, mem, nowMs) {
     equippedFrame: typeof mem?.equippedFrame === 'string' ? mem.equippedFrame : '',
     equippedBadge: typeof mem?.equippedBadge === 'string' ? mem.equippedBadge : '',
     equippedFlag: typeof mem?.equippedFlag === 'string' ? mem.equippedFlag : '',
-    rankTitle: rt ? { ...rt, tag: normalizeGuildTagSrv(meta.tag || '') } : null,
+    rankTitle: rt ? { ...rt, tag: rt.tag || normalizeGuildTagSrv(meta.tag || '') } : null,
   };
 }
 
@@ -13290,7 +13403,7 @@ function sanitizePublicGuildBadgeSrv(raw, nowMs) {
     equippedFrame: typeof raw.equippedFrame === 'string' ? raw.equippedFrame : '',
     equippedBadge: typeof raw.equippedBadge === 'string' ? raw.equippedBadge : '',
     equippedFlag: typeof raw.equippedFlag === 'string' ? raw.equippedFlag : '',
-    rankTitle: rt ? { ...rt, tag } : null,
+    rankTitle: rt ? { ...rt, tag: rt.tag || tag } : null,
   };
 }
 
@@ -13493,10 +13606,12 @@ function buildPersistentGuildUserRecordSrv(mem, leaveLockUntil, nowMs, leftFromG
     rankTitle: activeTitle || null,
     ownedRankTitles: ownedTitles,
     totalFund: Math.max(0, Math.floor(Number(mem.totalFund) || 0)),
+    totalFundGuildId: isValidGuildIdSrv(leftFromGid) ? leftFromGid : '',
     pendingClaims: mem.pendingClaims && typeof mem.pendingClaims === 'object' ? mem.pendingClaims : {},
     claimedWeeks: mem.claimedWeeks && typeof mem.claimedWeeks === 'object' ? mem.claimedWeeks : {},
     claimedChests: mem.claimedChests && typeof mem.claimedChests === 'object' ? mem.claimedChests : {},
     claimedRankWeeks: mem.claimedRankWeeks && typeof mem.claimedRankWeeks === 'object' ? mem.claimedRankWeeks : {},
+    unclaimedGrants: appendGuildUnclaimedGrantSrv(mem.unclaimedGrants, null, nowMs),
     dayKey: typeof mem.dayKey === 'string' ? mem.dayKey : '',
     dayGameDays: Math.max(0, Math.floor(Number(mem.dayGameDays) || 0)),
     dayLikes: Math.max(0, Math.floor(Number(mem.dayLikes) || 0)),
@@ -13830,6 +13945,8 @@ function normalizeMemberRecordSrv(uid, raw, nowMs, currentGid = '') {
     claimedWeeks,
     claimedChests,
     claimedRankWeeks,
+    unclaimedGrants: appendGuildUnclaimedGrantSrv(raw.unclaimedGrants, null, nowMs),
+    lastOpIds: Array.isArray(raw.lastOpIds) ? raw.lastOpIds.filter((x) => typeof x === 'string').slice(-6) : [],
     needsPersist: !sameWeek || !sameDay || prunedPend || prunedClaim || prunedClaimChests || prunedClaimRank,
   };
 }
@@ -13858,21 +13975,6 @@ async function ensureGuildRolloverAndJobsServer(env, gid, meta, week, perks, mem
     changed = true;
   } else if (nextWeek.key !== curWeekKey) {
     const oldKey = String(nextWeek.key);
-    const oldSize = getGuildEffectiveSizeSrv(Math.max(Number(nextWeek.size) || 0, memberCount));
-    const oldPts = Math.max(0, Math.floor(Number(nextWeek.points) || 0));
-    const oldRankInfo = computeGuildRankPtsSrv(oldPts, nextWeek.leftPtsByUid);
-    const chestIdx = getGuildHighestChestIdxSrv(oldPts, oldSize);
-    const archived = {
-      key: oldKey,
-      points: oldPts,
-      rankPts: oldRankInfo.rankPts,
-      size: oldSize,
-      chestIdx,
-      guildName: String(meta?.name || '').slice(0, GUILD_NAME_MAX_SRV),
-      guildTag: normalizeGuildTagSrv(meta?.tag || ''),
-      guildColor: /^#[0-9a-fA-F]{6}$/.test(String(meta?.color || '')) ? String(meta.color) : '#e11d48',
-      finalizedAt: nowMs,
-    };
     const freshWeek = {
       key: curWeekKey,
       points: 0,
@@ -13883,47 +13985,76 @@ async function ensureGuildRolloverAndJobsServer(env, gid, meta, week, perks, mem
       coopMask: 0,
       updatedAt: nowMs,
     };
-    await Promise.all([
-      rtdbPut(env, `${base}/history/${oldKey}`, archived).catch(() => null),
-      rtdbPut(env, `${base}/week`, freshWeek).catch(() => null),
-    ]);
-    syncGuildDirectoryEntryBg(
-      env,
-      gid,
-      {
-        weekKey: curWeekKey,
-        weekPts: 0,
-        rankPts: 0,
-        ...(meta?.createdAt ? { createdAt: Math.floor(Number(meta.createdAt)) } : {}),
-        updatedAt: nowMs,
-      },
-      ctx,
-      true,
-    );
-    const chestName = chestIdx >= 0 ? GUILD_CHESTS_SRV[chestIdx].name : 'chưa đạt rương';
-    runBg(
-      ctx,
-      appendGuildFeedServer(
+    const weekCas = await rtdbCas(env, `${base}/week`, (cur) => {
+      if (!cur || typeof cur !== 'object' || String(cur.key || '') !== oldKey) {
+        return { __abort: true, result: { current: cur || null } };
+      }
+      return { __value: freshWeek, __result: { oldWeek: cur } };
+    }).catch(() => ({ committed: false, result: null }));
+
+    if (weekCas.committed) {
+      const oldW = weekCas.result?.oldWeek || nextWeek;
+      const oldSize = getGuildEffectiveSizeSrv(Math.max(Number(oldW.size) || 0, memberCount));
+      const oldPts = Math.max(0, Math.floor(Number(oldW.points) || 0));
+      const oldRankInfo = computeGuildRankPtsSrv(oldPts, oldW.leftPtsByUid);
+      const chestIdx = getGuildHighestChestIdxSrv(oldPts, oldSize);
+      const archived = {
+        key: oldKey,
+        points: oldPts,
+        rankPts: oldRankInfo.rankPts,
+        size: oldSize,
+        chestIdx,
+        guildName: String(meta?.name || '').slice(0, GUILD_NAME_MAX_SRV),
+        guildTag: normalizeGuildTagSrv(meta?.tag || ''),
+        guildColor: /^#[0-9a-fA-F]{6}$/.test(String(meta?.color || '')) ? String(meta.color) : '#e11d48',
+        finalizedAt: nowMs,
+      };
+      const histCas = await rtdbCas(env, `${base}/history/${oldKey}`, (curHist) => {
+        if (curHist && typeof curHist === 'object') return { __abort: true };
+        return { __value: archived };
+      }).catch(() => ({ committed: false }));
+      syncGuildDirectoryEntryBg(
         env,
         gid,
-        'news',
         {
-          kind: 'sys',
-          text: `📦 Tổng kết tuần ${oldKey}: Hội đạt ${oldPts.toLocaleString('vi-VN')} điểm (${chestName}). Thành viên đủ ${GUILD_MIN_CHEST_PTS_SRV} điểm vào tab Tuần để mở quà nhé!`,
-          at: nowMs,
+          weekKey: curWeekKey,
+          weekPts: 0,
+          rankPts: 0,
+          ...(meta?.createdAt ? { createdAt: Math.floor(Number(meta.createdAt)) } : {}),
+          updatedAt: nowMs,
         },
         ctx,
-      ).catch(() => null),
-    );
-    nextWeek = freshWeek;
-    changed = true;
-    archivedWeek = { key: oldKey, data: archived };
+        true,
+      );
+      if (histCas.committed) {
+        const chestName = chestIdx >= 0 ? GUILD_CHESTS_SRV[chestIdx].name : 'chưa đạt rương';
+        runBg(
+          ctx,
+          appendGuildFeedServer(
+            env,
+            gid,
+            'news',
+            {
+              kind: 'sys',
+              text: `📦 Tổng kết tuần ${oldKey}: Hội đạt ${oldPts.toLocaleString('vi-VN')} điểm (${chestName}). Thành viên đủ ${GUILD_MIN_CHEST_PTS_SRV} điểm vào tab Tuần để mở quà nhé!`,
+              at: nowMs,
+            },
+            ctx,
+          ).catch(() => null),
+        );
+      }
+      nextWeek = freshWeek;
+      changed = true;
+      archivedWeek = { key: oldKey, data: archived };
+    } else if (weekCas.result?.current && weekCas.result.current.key === curWeekKey) {
+      nextWeek = weekCas.result.current;
+    }
   }
 
   // 2. Tự hoàn tất công trình Phúc lợi khi hết giờ xây dựng
   const clearedPerkIds = [];
   if (!nextPerks || typeof nextPerks !== 'object') {
-    nextPerks = { fund: 0, owned: { gold: { tier: 1, on: false } }, jobs: [], job: null, gold: null, ledger: [] };
+    nextPerks = { fund: 0, owned: {}, jobs: [], job: null, gold: null, ledger: [] };
     await rtdbPut(env, `${base}/perks`, nextPerks).catch(() => null);
     changed = true;
   } else {
@@ -14070,7 +14201,7 @@ async function readGuildPublicSnapshot(env, gid, ctx, forceFresh = false) {
     .slice(0, 15)
     .map((m) => ({ uid: m.uid, shop: m.shop, totalFund: m.totalFund, weekFund: m.weekFund, role: m.role }));
 
-  // Danh sách tổng hợp toàn bộ thành viên + người đã rời hội có ghi nhận trong sổ quỹ
+  // Danh sách tổng hợp toàn bộ thành viên + người đã rời hội từ perks.donors (bền vững) + sổ quỹ
   const donorMap = new Map();
   for (const m of allMembers) {
     donorMap.set(m.uid, {
@@ -14082,10 +14213,33 @@ async function readGuildPublicSnapshot(env, gid, ctx, forceFresh = false) {
       gone: false,
     });
   }
+  const persistedDonors = perks?.donors && typeof perks.donors === 'object' ? perks.donors : null;
+  if (persistedDonors) {
+    for (const [dUid, dVal] of Object.entries(persistedDonors)) {
+      if (!dVal || typeof dVal !== 'object') continue;
+      const tot = Math.max(0, Math.floor(Number(dVal.total) || 0));
+      if (tot <= 0) continue;
+      if (!donorMap.has(dUid)) {
+        donorMap.set(dUid, {
+          uid: String(dUid),
+          shop: String(dVal.shop || 'Chủ Tiệm').slice(0, 40),
+          totalFund: tot,
+          weekFund: 0,
+          role: 'member',
+          gone: true,
+        });
+      } else {
+        const curEntry = donorMap.get(dUid);
+        if (tot > curEntry.totalFund) curEntry.totalFund = tot;
+      }
+    }
+  }
   const rawLedger = Array.isArray(perks?.ledger) ? perks.ledger : [];
   for (const entry of rawLedger) {
     if (!entry || entry.type !== 'in' || !entry.uid || !Number(entry.amount)) continue;
-    if (String(entry.note || '').includes('Hủy xây')) continue;
+    const noteStr = String(entry.note || '');
+    if (noteStr && noteStr !== 'Góp Quỹ Hội') continue;
+    if (persistedDonors && persistedDonors[entry.uid]) continue;
     if (!donorMap.has(entry.uid)) {
       donorMap.set(entry.uid, {
         uid: String(entry.uid),
@@ -14102,13 +14256,14 @@ async function readGuildPublicSnapshot(env, gid, ctx, forceFresh = false) {
   const donors = [...donorMap.values()].sort(
     (a, b) => (b.totalFund - a.totalFund) || (b.weekFund - a.weekFund) || (a.gone ? 1 : 0) - (b.gone ? 1 : 0),
   );
+  const donorsSumTotal = donors.reduce((acc, d) => acc + Math.max(0, Math.floor(Number(d.totalFund) || 0)), 0);
 
   const mergedHist = { ...(historyRaw && typeof historyRaw === 'object' ? historyRaw : {}) };
   if (archivedWeek && archivedWeek.key && archivedWeek.data) {
     mergedHist[archivedWeek.key] = archivedWeek.data;
   }
   const histObj = {};
-  const histKeys = Object.keys(mergedHist).sort().slice(-3);
+  const histKeys = Object.keys(mergedHist).sort().slice(-4);
   for (const hk of histKeys) histObj[hk] = mergedHist[hk];
 
   const lvDef = computeGuildLevelSrv(metaRaw.xp || 0);
@@ -14151,11 +14306,8 @@ async function readGuildPublicSnapshot(env, gid, ctx, forceFresh = false) {
 
   const activeJobs = normalizePerksJobsSrv(perks);
   const ownedMap = perks?.owned && typeof perks.owned === 'object' ? { ...perks.owned } : {};
-  if (!ownedMap.gold || !(Number(ownedMap.gold.tier) >= 1)) {
-    ownedMap.gold = { tier: 1, on: false };
-  }
-  const goldTier = Math.max(1, Math.min(GUILD_GOLD_TIERS_SRV.length, Math.floor(Number(ownedMap.gold?.tier) || 1)));
-  const goldSpec = getGuildGoldTierSpecSrv(goldTier);
+  const goldTier = Math.max(0, Math.min(GUILD_GOLD_TIERS_SRV.length, Math.floor(Number(ownedMap.gold?.tier) || 0)));
+  const goldSpec = getGuildGoldTierSpecSrv(Math.max(1, goldTier));
   const goldObj = perks?.gold && typeof perks.gold === 'object' ? perks.gold : null;
   const lastGoldEndAt = Math.max(
     0,
@@ -14212,6 +14364,11 @@ async function readGuildPublicSnapshot(env, gid, ctx, forceFresh = false) {
     },
     perks: {
       fund: Math.max(0, Math.floor(Number(perks?.fund) || 0)),
+      fundTotal: Math.max(
+        Math.max(0, Math.floor(Number(perks?.fund) || 0)),
+        Math.max(0, Math.floor(Number(perks?.fundTotal) || 0)),
+        donorsSumTotal,
+      ),
       owned: ownedMap,
       jobs: activeJobs,
       job: activeJobs[0] || null,
@@ -14328,33 +14485,41 @@ async function addGuildWeekProgressServer(env, gid, delta, nowMs, ctx, opts = {}
       const oldRankInfo = computeGuildRankPtsSrv(oldPts, oldW.leftPtsByUid);
       const oldSize = getGuildEffectiveSizeSrv(Math.max(Number(oldW.size) || 5, cachedMemberCount));
       const chestIdx = getGuildHighestChestIdxSrv(oldPts, oldSize);
+      const metaForHist =
+        _guildPubRamMap.get(gid)?.data?.meta ||
+        (await rtdbGet(env, `${base}/meta`).catch(() => null));
       const archived = {
         key: oldKey,
         points: oldPts,
         rankPts: oldRankInfo.rankPts,
         size: oldSize,
         chestIdx,
+        guildName: String(metaForHist?.name || '').slice(0, GUILD_NAME_MAX_SRV),
+        guildTag: normalizeGuildTagSrv(metaForHist?.tag || ''),
+        guildColor: /^#[0-9a-fA-F]{6}$/.test(String(metaForHist?.color || '')) ? String(metaForHist.color) : '#e11d48',
         finalizedAt: nowMs,
       };
-      await rtdbCas(env, `${base}/history/${oldKey}`, (curHist) => {
+      const histCas = await rtdbCas(env, `${base}/history/${oldKey}`, (curHist) => {
         if (curHist && typeof curHist === 'object') return { __abort: true };
         return { __value: archived };
-      }).catch(() => null);
-      const chestName = chestIdx >= 0 ? GUILD_CHESTS_SRV[chestIdx].name : 'chưa đạt rương';
-      runBg(
-        ctx,
-        appendGuildFeedServer(
-          env,
-          gid,
-          'news',
-          {
-            kind: 'sys',
-            text: `📦 Tổng kết tuần ${oldKey}: Hội đạt ${oldPts.toLocaleString('vi-VN')} điểm (${chestName}). Thành viên đủ ${GUILD_MIN_CHEST_PTS_SRV} điểm vào tab Tuần để mở quà nhé!`,
-            at: nowMs,
-          },
+      }).catch(() => ({ committed: false }));
+      if (histCas.committed) {
+        const chestName = chestIdx >= 0 ? GUILD_CHESTS_SRV[chestIdx].name : 'chưa đạt rương';
+        runBg(
           ctx,
-        ).catch(() => null),
-      );
+          appendGuildFeedServer(
+            env,
+            gid,
+            'news',
+            {
+              kind: 'sys',
+              text: `📦 Tổng kết tuần ${oldKey}: Hội đạt ${oldPts.toLocaleString('vi-VN')} điểm (${chestName}). Thành viên đủ ${GUILD_MIN_CHEST_PTS_SRV} điểm vào tab Tuần để mở quà nhé!`,
+              at: nowMs,
+            },
+            ctx,
+          ).catch(() => null),
+        );
+      }
     }
   }
 
@@ -14401,9 +14566,9 @@ async function addGuildWeekProgressServer(env, gid, delta, nowMs, ctx, opts = {}
     );
   }
 
-  // Cập nhật danh bạ guild/directory có tiết chế (tối đa 1 lần/60s/hội, hoặc ngay khi lên cấp/sang tuần)
+  // Cập nhật danh bạ guild/directory có tiết chế (tối đa 1 lần/60s/hội, hoặc ngay khi lên cấp/sang tuần/cuối Chủ Nhật)
   const lastDirTouch = _guildDirTouchMap.get(gid) || 0;
-  if (leveledUp || rolledOver || nowMs - lastDirTouch >= 60000) {
+  if (leveledUp || rolledOver || isNearSundayVnCutoffSrv(nowMs) || nowMs - lastDirTouch >= 60000) {
     setBoundedMap(_guildDirTouchMap, gid, nowMs, 500);
     const dirPatch = {
       weekKey: curWeekKey,
@@ -14484,6 +14649,7 @@ async function recordGuildSaveProgressServer(env, uid, shopName, level, deltaDay
 
     let taskPtsEarned = 0;
     let tasksCompletedNow = 0;
+    const completedLabels = [];
     if (norm.dayTaskBase && incomingState) {
       const dailyTasks = generateGuildDailyTasksSrv(norm.dayKey, uid, norm.dayTaskBase.tier);
       const deltas = computeGuildDailyMetricDeltasSrv(incomingState, norm.dayTaskBase);
@@ -14493,6 +14659,7 @@ async function recordGuildSaveProgressServer(env, uid, shopName, level, deltaDay
           norm.dayTaskBits |= t.bit;
           taskPtsEarned += t.pts;
           tasksCompletedNow += 1;
+          if (t.label) completedLabels.push(String(t.label));
         }
       }
     }
@@ -14519,7 +14686,7 @@ async function recordGuildSaveProgressServer(env, uid, shopName, level, deltaDay
     const { needsPersist, ...clean } = norm;
     return {
       __value: clean,
-      __result: { addDays, tasksCompletedNow, servedDelta, satisfiedDelta, ptsEarned: totalPtsEarned },
+      __result: { addDays, tasksCompletedNow, servedDelta, satisfiedDelta, ptsEarned: totalPtsEarned, completedLabels },
     };
   });
 
@@ -14607,7 +14774,7 @@ function cleanupUserAppliedGuildsBg(env, uid, appliedRaw, ctx) {
   runBg(ctx, Promise.all(tasks));
 }
 
-async function buildLobbyGuildStateResp(request, env, user, prof, searchQ, nowMs, ctx) {
+async function buildLobbyGuildStateResp(request, env, user, prof, searchQ, nowMs, ctx, ackGrantIds = []) {
   const dirList = await readGuildDirectoryServer(env, ctx, false);
   const { validIds, cleanMap, changed } = pruneUserAppliedMapSrv(prof?.applied, nowMs);
   // Loại những hội đã giải tán khỏi appliedGuildIds & tự dọn hồ sơ người chơi
@@ -14625,6 +14792,87 @@ async function buildLobbyGuildStateResp(request, env, user, prof, searchQ, nowMs
   if (mapDirty) {
     runBg(ctx, rtdbPatch(env, `guild/users/${user.uid}`, { applied: Object.keys(cleanMap).length > 0 ? cleanMap : null }).catch(() => null));
   }
+
+  // Cho phép người chơi đã rời/giải tán hội vẫn nhận Rương & Quà Top BXH tuần trước nếu đủ điều kiện
+  const claimableWeeks = [];
+  const claimableRankWeeks = [];
+  const profNorm = prof && typeof prof === 'object' ? normalizeMemberRecordSrv(user.uid, prof, nowMs, '') : null;
+  if (profNorm && profNorm.pendingClaims && typeof profNorm.pendingClaims === 'object') {
+    const pendingEntries = Object.entries(profNorm.pendingClaims).slice(-4);
+    for (const [wkKey, pend] of pendingEntries) {
+      if (!pend || Number(pend.pts || 0) < GUILD_MIN_CHEST_PTS_SRV) continue;
+      if (pend.stayedInGuild === false) continue;
+      if (profNorm.claimedWeeks && profNorm.claimedWeeks[wkKey]) continue;
+      const pendGid = isValidGuildIdSrv(pend.guildId) ? pend.guildId : '';
+      if (!pendGid) continue;
+      const hist = await rtdbGet(env, `${guildBasePathSrv(pendGid)}/history/${wkKey}`).catch(() => null);
+      if (!hist || typeof hist !== 'object' || Number(hist.chestIdx) < 0) continue;
+      const maxIdx = Math.min(GUILD_CHESTS_SRV.length - 1, Math.floor(Number(hist.chestIdx)));
+      const claimedIds = Array.isArray(profNorm.claimedChests?.[wkKey]) ? profNorm.claimedChests[wkKey] : [];
+      for (let ci = 0; ci <= maxIdx; ci++) {
+        const chest = GUILD_CHESTS_SRV[ci];
+        if (!chest || claimedIds.includes(chest.id)) continue;
+        claimableWeeks.push({
+          weekKey: wkKey,
+          chestIdx: ci,
+          chestId: chest.id,
+          chestName: chest.name,
+          reward: chest.reward,
+          myPts: pend.pts,
+          guildPts: hist.points,
+          guildName: typeof hist.guildName === 'string' && hist.guildName ? hist.guildName : undefined,
+          guildTag: typeof hist.guildTag === 'string' && hist.guildTag ? hist.guildTag : undefined,
+          guildColor: typeof hist.guildColor === 'string' && hist.guildColor ? hist.guildColor : undefined,
+        });
+      }
+    }
+
+    const recentRankWeeks = [];
+    for (let i = 1; i <= GUILD_RANK_CLAIM_WEEKS_SRV; i++) {
+      recentRankWeeks.push(getGuildVnWeekKey(nowMs - i * 7 * 86400000));
+    }
+    const rankHistList = await Promise.all(recentRankWeeks.map((wk) => readGuildRankHistoryWeekSrv(env, wk, nowMs)));
+    for (let i = 0; i < recentRankWeeks.length; i++) {
+      const wkKey = recentRankWeeks[i];
+      const pend = profNorm.pendingClaims[wkKey];
+      if (!pend || Number(pend.pts || 0) < GUILD_MIN_CHEST_PTS_SRV) continue;
+      if (pend.stayedInGuild === false) continue;
+      if (profNorm.claimedRankWeeks && profNorm.claimedRankWeeks[wkKey]) continue;
+      const pendGid = isValidGuildIdSrv(pend.guildId) ? pend.guildId : '';
+      if (!pendGid) continue;
+      const rHist = rankHistList[i];
+      const row = rHist && Array.isArray(rHist.rows) ? rHist.rows.find((r) => r && r.gid === pendGid) : null;
+      if (!row) continue;
+      const snapLeadUid = typeof row.leaderUid === 'string' && row.leaderUid ? row.leaderUid : '';
+      const isLeadClaim = snapLeadUid ? snapLeadUid === user.uid : pend.role === 'leader';
+      const rewardDef = getGuildRankRewardForPlaceSrv(row.rank, isLeadClaim);
+      const titleExp = getGuildWeekStartMsFromKeySrv(wkKey) + 14 * 86400000;
+      if (rewardDef.coins > 0) {
+        claimableRankWeeks.push({
+          weekKey: wkKey,
+          rank: row.rank,
+          guildId: pendGid,
+          guildName: row.name || '',
+          guildTag: row.tag || '',
+          rankPts: row.rankPts || 0,
+          myPts: Number(pend.pts) || 0,
+          coins: rewardDef.coins,
+          title: rewardDef.title && titleExp > nowMs ? { ...rewardDef.title, tag: row.tag || '' } : null,
+        });
+      }
+    }
+  }
+
+  let unclaimedGrants = appendGuildUnclaimedGrantSrv(prof?.unclaimedGrants, null, nowMs);
+  if (ackGrantIds.length > 0 && unclaimedGrants.length > 0) {
+    const ackSet = new Set(ackGrantIds);
+    const remaining = unclaimedGrants.filter((g) => !ackSet.has(g.id));
+    if (remaining.length !== unclaimedGrants.length) {
+      unclaimedGrants = remaining;
+      runBg(ctx, rtdbPatch(env, `guild/users/${user.uid}`, { unclaimedGrants: remaining }).catch(() => null));
+    }
+  }
+
   const leaveLockUntil = Math.max(0, Math.floor(Number(prof?.leaveLockUntil) || 0));
   const filteredDir = filterGuildDirectorySrv(dirList, searchQ, 40);
 
@@ -14647,7 +14895,9 @@ async function buildLobbyGuildStateResp(request, env, user, prof, searchQ, nowMs
     directory: filteredDir,
     members: [],
     topContributors: [],
-    claimableWeeks: [],
+    claimableWeeks,
+    claimableRankWeeks,
+    unclaimedGrants,
     pendingApps: [],
     serverTime: nowMs,
   });
@@ -14657,12 +14907,16 @@ async function handleGuildState(request, env, user, ctx) {
   const url = new URL(request.url);
   const forceFresh = url.searchParams.get('fresh') === '1';
   const searchQ = String(url.searchParams.get('q') || '').trim().toLowerCase().slice(0, 40);
+  const ackGrantRaw = String(url.searchParams.get('ackGrant') || '').trim();
+  const ackGrantIds = ackGrantRaw
+    ? ackGrantRaw.split(',').map((s) => s.trim()).filter((s) => s.length >= 4 && s.length <= 80).slice(0, 12)
+    : [];
   const nowMs = Date.now();
 
   const { gid, prof } = await resolveUserGuildIdServer(env, user.uid, undefined, ctx);
 
   if (!gid) {
-    return await buildLobbyGuildStateResp(request, env, user, prof, searchQ, nowMs, ctx);
+    return await buildLobbyGuildStateResp(request, env, user, prof, searchQ, nowMs, ctx, ackGrantIds);
   }
 
   const base = guildBasePathSrv(gid);
@@ -14675,7 +14929,7 @@ async function handleGuildState(request, env, user, ctx) {
   // Nếu hội không còn tồn tại hoặc người chơi đã bị mời ra khỏi hội -> tự dọn guildId và trả về sảnh tìm hội
   if (!snap.exists || !myRaw || typeof myRaw !== 'object') {
     runBg(ctx, rtdbPatch(env, `guild/users/${user.uid}`, { guildId: '' }).catch(() => null));
-    return await buildLobbyGuildStateResp(request, env, user, { ...(prof || {}), guildId: '' }, searchQ, nowMs, ctx);
+    return await buildLobbyGuildStateResp(request, env, user, { ...(prof || {}), guildId: '' }, searchQ, nowMs, ctx, ackGrantIds);
   }
 
   const mine = normalizeMemberRecordSrv(user.uid, myRaw, nowMs, gid);
@@ -14782,6 +15036,7 @@ async function handleGuildState(request, env, user, ctx) {
               (typeof pend.role === 'string' ? pend.role === 'leader' : mine.role === 'leader'),
           );
       const rewardDef = getGuildRankRewardForPlaceSrv(row.rank, isLeadClaim);
+      const titleExp = getGuildWeekStartMsFromKeySrv(wkKey) + 14 * 86400000;
       if (rewardDef.coins > 0) {
         claimableRankWeeks.push({
           weekKey: wkKey,
@@ -14792,7 +15047,7 @@ async function handleGuildState(request, env, user, ctx) {
           rankPts: row.rankPts || 0,
           myPts: Number(pend.pts) || 0,
           coins: rewardDef.coins,
-          title: rewardDef.title ? { ...rewardDef.title, tag: row.tag || snap.meta.tag } : null,
+          title: rewardDef.title && titleExp > nowMs ? { ...rewardDef.title, tag: row.tag || snap.meta.tag } : null,
         });
       }
     }
@@ -14899,8 +15154,8 @@ async function handleGuildState(request, env, user, ctx) {
       equippedBubble: mine.equippedBubble,
       equippedFlag: mine.equippedFlag,
       introSeen: hasSeenIntro,
-      rankTitle: mine.rankTitle ? { ...mine.rankTitle, tag: snap.meta.tag } : null,
-      ownedRankTitles: (mine.ownedRankTitles || []).map((t) => ({ ...t, tag: snap.meta.tag })),
+      rankTitle: mine.rankTitle ? { ...mine.rankTitle, tag: mine.rankTitle.tag || snap.meta.tag } : null,
+      ownedRankTitles: (mine.ownedRankTitles || []).map((t) => ({ ...t, tag: t.tag || snap.meta.tag })),
       shopBuys: mine.shopBuys,
     },
     myApplication: null,
@@ -14910,6 +15165,18 @@ async function handleGuildState(request, env, user, ctx) {
     donors: snap.donors || [],
     claimableWeeks,
     claimableRankWeeks,
+    unclaimedGrants: (() => {
+      const list = appendGuildUnclaimedGrantSrv(myRaw?.unclaimedGrants, null, nowMs);
+      if (ackGrantIds.length > 0 && list.length > 0) {
+        const ackSet = new Set(ackGrantIds);
+        const remaining = list.filter((g) => !ackSet.has(g.id));
+        if (remaining.length !== list.length) {
+          runBg(ctx, rtdbPatch(env, `${base}/members/${user.uid}`, { unclaimedGrants: remaining }).catch(() => null));
+          return remaining;
+        }
+      }
+      return list;
+    })(),
     lastWeekTop,
     pendingApps,
     serverTime: nowMs,
@@ -15200,11 +15467,14 @@ async function handleGuildCreate(request, env, user, ctx) {
   let shopName = String(body.shopName || '').trim().slice(0, 40) || 'Chủ Tiệm';
   let verifiedLevel = Math.max(1, Math.floor(Number(body.level) || 1));
 
-  if (name.length < GUILD_NAME_MIN_SRV || name.length > GUILD_NAME_MAX_SRV) {
-    return jsonResp(request, { ok: false, error: `Tên Hội cần từ ${GUILD_NAME_MIN_SRV} đến ${GUILD_NAME_MAX_SRV} ký tự!` }, 400);
+  if (name.length < GUILD_NAME_MIN_SRV || name.length > GUILD_NAME_MAX_SRV || !isValidGuildNameCharsSrv(name)) {
+    return jsonResp(request, { ok: false, error: `Tên Hội cần từ ${GUILD_NAME_MIN_SRV} đến ${GUILD_NAME_MAX_SRV} ký tự chữ, số hoặc khoảng trắng!` }, 400);
   }
   if (tag.length < GUILD_TAG_MIN_SRV || tag.length > GUILD_TAG_MAX_SRV || !/^[A-Z0-9]+$/.test(tag)) {
     return jsonResp(request, { ok: false, error: `Tag Hội cần ${GUILD_TAG_MIN_SRV}–${GUILD_TAG_MAX_SRV} ký tự chữ in hoa hoặc số.` }, 400);
+  }
+  if (hasGuildBadWordSrv(name) || hasGuildBadWordSrv(tag) || hasGuildBadWordSrv(desc)) {
+    return jsonResp(request, { ok: false, error: 'Tên, Tag hoặc mô tả Hội chứa từ ngữ không phù hợp!' }, 400);
   }
 
   const gid = `g_${nowMs.toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
@@ -15345,7 +15615,9 @@ async function handleGuildCreate(request, env, user, ctx) {
     };
     const perksObj = {
       fund: 0,
-      owned: { gold: { tier: 1, on: false } },
+      fundTotal: 0,
+      donors: {},
+      owned: {},
       jobs: [],
       job: null,
       gold: null,
@@ -15360,6 +15632,7 @@ async function handleGuildCreate(request, env, user, ctx) {
         shop: shopName,
         level: verifiedLevel,
         role: 'leader',
+        totalFund: 0,
         joinedAt: nowMs,
         seenAt: nowMs,
       },
@@ -15451,12 +15724,18 @@ async function handleGuildCreate(request, env, user, ctx) {
 }
 
 async function handleGuildSettings(request, env, user, ctx) {
-  if (!user.isAdmin) {
-    return jsonResp(request, { ok: false, error: 'Chỉ Admin mới có quyền chỉnh sửa cài đặt Hội.' }, 403);
-  }
   const body = await request.json().catch(() => ({}));
-  const { gid: userGid } = await resolveUserGuildIdServer(env, user.uid, undefined, ctx);
-  const gid = (isValidGuildIdSrv(body.guildId) ? String(body.guildId) : '') || userGid || '';
+  let gid = '';
+  if (user.isAdmin) {
+    const { gid: userGid } = await resolveUserGuildIdServer(env, user.uid, undefined, ctx);
+    gid = (isValidGuildIdSrv(body.guildId) ? String(body.guildId) : '') || userGid || '';
+  } else {
+    const staff = await requireGuildStaffServer(env, user, ctx);
+    if (!staff.ok || staff.role !== 'leader') {
+      return jsonResp(request, { ok: false, error: 'Chỉ Chủ hội hoặc Admin mới có quyền chỉnh sửa cài đặt Hội.' }, 403);
+    }
+    gid = staff.gid;
+  }
   if (!gid) {
     return jsonResp(request, { ok: false, error: 'Bạn chưa ở trong Hội nào.' }, 400);
   }
@@ -15475,12 +15754,16 @@ async function handleGuildSettings(request, env, user, ctx) {
   }
   if (body.desc !== undefined) {
     const cleanDesc = String(body.desc || '').replace(/\s+/g, ' ').trim().slice(0, GUILD_DESC_MAX_SRV);
+    if (hasGuildBadWordSrv(cleanDesc)) {
+      return jsonResp(request, { ok: false, error: 'Mô tả Hội chứa từ ngữ không phù hợp!' }, 400);
+    }
     metaPatch.desc = cleanDesc;
     dirPatch.desc = cleanDesc;
   }
-  if (body.mode === 'open' || body.mode === 'apply') {
-    metaPatch.mode = body.mode;
-    dirPatch.mode = body.mode;
+  const rawMode = body.mode !== undefined ? body.mode : body.joinMode;
+  if (rawMode === 'open' || rawMode === 'apply') {
+    metaPatch.mode = rawMode;
+    dirPatch.mode = rawMode;
   }
   if (typeof body.chatEnabled === 'boolean') {
     metaPatch.chatEnabled = body.chatEnabled;
@@ -15503,11 +15786,14 @@ async function handleGuildRename(request, env, user, ctx) {
   const body = await request.json().catch(() => ({}));
   const newName = normalizeGuildNameSrv(body.name);
   const newTag = normalizeGuildTagSrv(body.tag);
-  if (newName.length < GUILD_NAME_MIN_SRV || newName.length > GUILD_NAME_MAX_SRV) {
-    return jsonResp(request, { ok: false, error: `Tên Hội cần từ ${GUILD_NAME_MIN_SRV} đến ${GUILD_NAME_MAX_SRV} ký tự!` }, 400);
+  if (newName.length < GUILD_NAME_MIN_SRV || newName.length > GUILD_NAME_MAX_SRV || !isValidGuildNameCharsSrv(newName)) {
+    return jsonResp(request, { ok: false, error: `Tên Hội cần từ ${GUILD_NAME_MIN_SRV} đến ${GUILD_NAME_MAX_SRV} ký tự chữ, số hoặc khoảng trắng!` }, 400);
   }
   if (newTag.length < GUILD_TAG_MIN_SRV || newTag.length > GUILD_TAG_MAX_SRV || !/^[A-Z0-9]+$/.test(newTag)) {
     return jsonResp(request, { ok: false, error: `Tag Hội cần ${GUILD_TAG_MIN_SRV}–${GUILD_TAG_MAX_SRV} ký tự chữ/số.` }, 400);
+  }
+  if (hasGuildBadWordSrv(newName) || hasGuildBadWordSrv(newTag)) {
+    return jsonResp(request, { ok: false, error: 'Tên hoặc Tag Hội chứa từ ngữ không phù hợp!' }, 400);
   }
 
   const base = guildBasePathSrv(staff.gid);
@@ -15799,6 +16085,8 @@ async function handleGuildJoin(request, env, user, ctx) {
 
   const curWeekKey = getGuildVnWeekKey(nowMs);
   const restoredBase = userCas.result?.restoredBase || userProf;
+  const scopedTotalFund =
+    restoredBase.totalFundGuildId === targetGid ? Math.max(0, Math.floor(Number(restoredBase.totalFund) || 0)) : 0;
   const mem = normalizeMemberRecordSrv(
     user.uid,
     {
@@ -15807,6 +16095,7 @@ async function handleGuildJoin(request, env, user, ctx) {
       shop: shopName,
       level: verifiedLevel,
       role: 'member',
+      totalFund: scopedTotalFund,
       joinedAt: nowMs,
       seenAt: nowMs,
     },
@@ -15855,6 +16144,7 @@ async function handleGuildJoin(request, env, user, ctx) {
     cleanupUserAppliedGuildsBg(env, user.uid, userCas.result.prevApplied, ctx);
   }
   const newMemberCount = membersCas.result?.liveCount || snap.memberCount + 1;
+  updateGuildWeekPeakSizeBg(env, targetGid, newMemberCount, curWeekKey, nowMs, ctx);
   syncGuildDirectoryEntryBg(env, targetGid, { members: newMemberCount, activeAt: nowMs, updatedAt: nowMs }, ctx, true);
   runBg(
     ctx,
@@ -15956,15 +16246,20 @@ async function handleGuildLeave(request, env, user, ctx) {
 }
 
 async function handleGuildDisband(request, env, user, ctx) {
-  const { gid } = await resolveUserGuildIdServer(env, user.uid, undefined, ctx);
+  const [body, resolved] = await Promise.all([
+    request.json().catch(() => ({})),
+    resolveUserGuildIdServer(env, user.uid, undefined, ctx),
+  ]);
+  const { gid } = resolved;
   if (!gid) {
     return jsonResp(request, { ok: false, error: 'Bạn hiện chưa ở trong Hội nào.' }, 400);
   }
   const base = guildBasePathSrv(gid);
-  const [meta, mem, membersShallow] = await Promise.all([
+  const [meta, mem, membersShallow, perksRaw] = await Promise.all([
     rtdbGet(env, `${base}/meta`).catch(() => null),
     rtdbGet(env, `${base}/members/${user.uid}`).catch(() => null),
     rtdbGet(env, `${base}/members`, 'shallow=true').catch(() => null),
+    rtdbGet(env, `${base}/perks`).catch(() => null),
   ]);
   if (!meta || typeof meta !== 'object' || !meta.name) {
     return jsonResp(request, { ok: false, error: 'Hội này không còn tồn tại.' }, 404);
@@ -15980,6 +16275,19 @@ async function handleGuildDisband(request, env, user, ctx) {
       400,
     );
   }
+  const curFund = Math.max(0, Math.floor(Number(perksRaw?.fund) || 0));
+  if (curFund >= GUILD_DISBAND_MIN_SRV && !body.confirmFundLoss) {
+    return jsonResp(
+      request,
+      {
+        ok: false,
+        code: 'FUND_LOSS_CONFIRM',
+        fund: curFund,
+        error: `Quỹ Hội vẫn còn ${curFund.toLocaleString('vi-VN')} Vé Fruit chưa dùng. Giải tán sẽ mất toàn bộ Quỹ Hội này!`,
+      },
+      400,
+    );
+  }
 
   const nowMs = Date.now();
   const guildName = String(meta.name || 'Hội Chủ Tiệm').slice(0, GUILD_NAME_MAX_SRV);
@@ -15987,9 +16295,17 @@ async function handleGuildDisband(request, env, user, ctx) {
   const norm = normalizeMemberRecordSrv(user.uid, mem, nowMs, gid);
   const persistent = buildPersistentGuildUserRecordSrv(norm, 0, nowMs, gid);
 
+  // Giữ lại ${base}/history để cựu thành viên vẫn mở được Rương tuần trước (cron tự dọn lịch sử cũ > 6 tuần)
   const tasks = [
     rtdbPatch(env, `guild/users/${user.uid}`, persistent),
-    rtdbDelete(env, base),
+    rtdbDelete(env, `${base}/meta`).catch(() => null),
+    rtdbDelete(env, `${base}/week`).catch(() => null),
+    rtdbDelete(env, `${base}/perks`).catch(() => null),
+    rtdbDelete(env, `${base}/members`).catch(() => null),
+    rtdbDelete(env, `${base}/apps`).catch(() => null),
+    rtdbDelete(env, `${base}/votes`).catch(() => null),
+    rtdbDelete(env, `${base}/chat`).catch(() => null),
+    rtdbDelete(env, `${base}/news`).catch(() => null),
     rtdbDelete(env, `guild/directory/${gid}`).catch(() => null),
   ];
   if (tag) {
@@ -16075,25 +16391,27 @@ async function handleGuildCheer(request, env, user, ctx) {
 }
 
 async function handleGuildClaimChest(request, env, user, ctx) {
-  const { gid } = await resolveUserGuildIdServer(env, user.uid, undefined, ctx);
-  if (!gid) {
-    return jsonResp(request, { ok: false, error: 'Bạn chưa gia nhập Hội.' }, 403);
-  }
-  const body = await request.json().catch(() => ({}));
+  const [{ gid, prof }, body] = await Promise.all([
+    resolveUserGuildIdServer(env, user.uid, undefined, ctx),
+    request.json().catch(() => ({})),
+  ]);
   const weekKey = String(body.weekKey || '').trim();
   const reqChestId = String(body.chestId || '').trim();
   if (!/^\d{4}-W\d{2}$/.test(weekKey)) {
     return jsonResp(request, { ok: false, error: 'Mã tuần không hợp lệ.' }, 400);
   }
-  const base = guildBasePathSrv(gid);
   const nowMs = Date.now();
-  const curMemRaw = await rtdbGet(env, `${base}/members/${user.uid}`).catch(() => null);
-  if (!curMemRaw || typeof curMemRaw !== 'object') {
-    return jsonResp(request, { ok: false, error: 'Bạn chưa gia nhập Hội.' }, 403);
+  const recordPath = gid ? `${guildBasePathSrv(gid)}/members/${user.uid}` : `guild/users/${user.uid}`;
+  const curRecRaw = gid ? await rtdbGet(env, recordPath).catch(() => null) : prof;
+  if (!curRecRaw || typeof curRecRaw !== 'object') {
+    return jsonResp(request, { ok: false, error: 'Không tìm thấy dữ liệu Rương hội của bạn.' }, 404);
   }
-  const previewNorm = normalizeMemberRecordSrv(user.uid, curMemRaw, nowMs, gid);
+  const previewNorm = normalizeMemberRecordSrv(user.uid, curRecRaw, nowMs, gid || '');
   const pendInfo = previewNorm?.pendingClaims?.[weekKey];
   const histGid = pendInfo && isValidGuildIdSrv(pendInfo.guildId) ? pendInfo.guildId : gid;
+  if (!histGid) {
+    return jsonResp(request, { ok: false, error: 'Tuần này không có Rương hội để nhận.' }, 404);
+  }
 
   const hist = await rtdbGet(env, `${guildBasePathSrv(histGid)}/history/${weekKey}`).catch(() => null);
   if (!hist || typeof hist !== 'object' || Number(hist.chestIdx) < 0) {
@@ -16109,10 +16427,11 @@ async function handleGuildClaimChest(request, env, user, ctx) {
     targetIdx = foundIdx;
   }
   const chest = GUILD_CHESTS_SRV[targetIdx];
+  const grantId = `chest:${weekKey}:${chest.id}`;
 
-  const memCas = await rtdbCas(env, `${base}/members/${user.uid}`, (cur) => {
-    if (!cur || typeof cur !== 'object') return { __abort: true, result: { error: 'Bạn chưa gia nhập Hội.' } };
-    const norm = normalizeMemberRecordSrv(user.uid, cur, nowMs, gid);
+  const memCas = await rtdbCas(env, recordPath, (cur) => {
+    if (!cur || typeof cur !== 'object') return { __abort: true, result: { error: 'Không tìm thấy hồ sơ nhận rương.' } };
+    const norm = normalizeMemberRecordSrv(user.uid, cur, nowMs, gid || '');
     if (norm.claimedWeeks[weekKey]) {
       return { __abort: true, result: { error: 'Bạn đã nhận hết Rương hội tuần này rồi!' } };
     }
@@ -16140,9 +16459,28 @@ async function handleGuildClaimChest(request, env, user, ctx) {
       norm.claimedWeeks[weekKey] = nowMs;
     }
     norm.coins += chest.reward.coins;
+    if (chest.reward.money > 0 || chest.reward.fruit > 0) {
+      norm.unclaimedGrants = appendGuildUnclaimedGrantSrv(
+        norm.unclaimedGrants,
+        { id: grantId, money: chest.reward.money, fruit: chest.reward.fruit, label: chest.name, at: nowMs },
+        nowMs,
+      );
+    }
     norm.seenAt = nowMs;
-    const { needsPersist, ...clean } = norm;
-    return { __value: clean, __result: { coins: norm.coins } };
+    if (gid) {
+      const { needsPersist, ...clean } = norm;
+      return { __value: clean, __result: { coins: norm.coins } };
+    }
+    return {
+      __value: {
+        ...cur,
+        coins: norm.coins,
+        claimedWeeks: norm.claimedWeeks,
+        claimedChests: norm.claimedChests,
+        unclaimedGrants: norm.unclaimedGrants,
+      },
+      __result: { coins: norm.coins },
+    };
   });
 
   if (!memCas.committed) {
@@ -16155,6 +16493,7 @@ async function handleGuildClaimChest(request, env, user, ctx) {
     weekKey,
     chestId: chest.id,
     chestName: chest.name,
+    grantId,
     reward: chest.reward,
     coins: memCas.result.coins,
     serverTime: nowMs,
@@ -16162,18 +16501,17 @@ async function handleGuildClaimChest(request, env, user, ctx) {
 }
 
 async function handleGuildClaimRank(request, env, user, ctx) {
-  const { gid } = await resolveUserGuildIdServer(env, user.uid, undefined, ctx);
-  if (!gid) {
-    return jsonResp(request, { ok: false, error: 'Bạn chưa gia nhập Hội.' }, 403);
-  }
-  const body = await request.json().catch(() => ({}));
+  const [{ gid, prof }, body] = await Promise.all([
+    resolveUserGuildIdServer(env, user.uid, undefined, ctx),
+    request.json().catch(() => ({})),
+  ]);
   const weekKey = String(body.weekKey || '').trim();
   if (!/^\d{4}-W\d{2}$/.test(weekKey)) {
     return jsonResp(request, { ok: false, error: 'Mã tuần không hợp lệ.' }, 400);
   }
 
   const nowMs = Date.now();
-  const base = guildBasePathSrv(gid);
+  const base = gid ? guildBasePathSrv(gid) : '';
   const recentWeeks = [];
   for (let i = 1; i <= GUILD_RANK_CLAIM_WEEKS_SRV; i++) {
     recentWeeks.push(getGuildVnWeekKey(nowMs - i * 7 * 86400000));
@@ -16190,22 +16528,25 @@ async function handleGuildClaimRank(request, env, user, ctx) {
     return jsonResp(request, { ok: false, error: 'Chưa có bảng chốt hạng BXH cho tuần này.' }, 404);
   }
 
-  const curMemRaw = await rtdbGet(env, `${base}/members/${user.uid}`).catch(() => null);
-  if (!curMemRaw || typeof curMemRaw !== 'object') {
-    return jsonResp(request, { ok: false, error: 'Bạn chưa gia nhập Hội.' }, 403);
+  const recordPath = gid ? `${base}/members/${user.uid}` : `guild/users/${user.uid}`;
+  const curRecRaw = gid ? await rtdbGet(env, recordPath).catch(() => null) : prof;
+  if (!curRecRaw || typeof curRecRaw !== 'object') {
+    return jsonResp(request, { ok: false, error: 'Không tìm thấy dữ liệu thưởng BXH của bạn.' }, 404);
   }
-  const previewNorm = normalizeMemberRecordSrv(user.uid, curMemRaw, nowMs, gid);
+  const previewNorm = normalizeMemberRecordSrv(user.uid, curRecRaw, nowMs, gid || '');
   const pendPreview = previewNorm?.pendingClaims?.[weekKey];
   const pendGidPreview = pendPreview && isValidGuildIdSrv(pendPreview.guildId) ? pendPreview.guildId : gid;
-  const rowPreview = rankHist.rows.find((r) => r && r.gid === pendGidPreview);
+  const rowPreview = pendGidPreview ? rankHist.rows.find((r) => r && r.gid === pendGidPreview) : null;
   if (!rowPreview) {
     return jsonResp(request, { ok: false, error: `Hội của bạn không nằm trong Top ${GUILD_RANK_COINS_SRV.length} BXH tuần ${weekKey}.` }, 404);
   }
 
-  const titleExpiresAt = getGuildVnWeekStartMsSrv(nowMs) + 7 * 86400000;
-  const memCas = await rtdbCas(env, `${base}/members/${user.uid}`, (cur) => {
-    if (!cur || typeof cur !== 'object') return { __abort: true, result: { error: 'Bạn chưa gia nhập Hội.' } };
-    const norm = normalizeMemberRecordSrv(user.uid, cur, nowMs, gid);
+  // Khóa hạn danh hiệu theo tuần chốt hạng (hết 23:59 Chủ Nhật tuần kế tiếp tuần đạt Top), không kéo dài khi nhận muộn
+  const wonWeekStartMs = getGuildWeekStartMsFromKeySrv(weekKey);
+  const titleExpiresAt = wonWeekStartMs > 0 ? wonWeekStartMs + 14 * 86400000 : getGuildVnWeekStartMsSrv(nowMs) + 7 * 86400000;
+  const memCas = await rtdbCas(env, recordPath, (cur) => {
+    if (!cur || typeof cur !== 'object') return { __abort: true, result: { error: 'Không tìm thấy hồ sơ nhận thưởng.' } };
+    const norm = normalizeMemberRecordSrv(user.uid, cur, nowMs, gid || '');
     if (norm.claimedRankWeeks[weekKey]) {
       return { __abort: true, result: { error: 'Bạn đã nhận thưởng Top BXH tuần này rồi!' } };
     }
@@ -16223,7 +16564,7 @@ async function handleGuildClaimRank(request, env, user, ctx) {
       };
     }
     const pendGid = isValidGuildIdSrv(pend.guildId) ? pend.guildId : gid;
-    const row = rankHist.rows.find((r) => r && r.gid === pendGid);
+    const row = pendGid ? rankHist.rows.find((r) => r && r.gid === pendGid) : null;
     if (!row) {
       return { __abort: true, result: { error: `Hội không nằm trong Top ${GUILD_RANK_COINS_SRV.length} tuần ${weekKey}.` } };
     }
@@ -16231,27 +16572,46 @@ async function handleGuildClaimRank(request, env, user, ctx) {
     const isLeaderClaim = snapLeadUid
       ? snapLeadUid === user.uid
       : Boolean(
-          pendGid === gid &&
+          gid &&
+            pendGid === gid &&
             (typeof pend.role === 'string' ? pend.role === 'leader' : norm.role === 'leader'),
         );
     const rewardDef = getGuildRankRewardForPlaceSrv(row.rank, isLeaderClaim);
     norm.claimedRankWeeks[weekKey] = nowMs;
     norm.coins += rewardDef.coins;
     let grantedTitle = null;
-    if (rewardDef.title) {
+    if (rewardDef.title && titleExpiresAt > nowMs) {
       grantedTitle = {
         ...rewardDef.title,
         expiresAt: titleExpiresAt,
         weekKey,
+        ...(row.tag ? { tag: normalizeGuildTagSrv(row.tag) } : {}),
       };
       const merged = pruneOwnedRankTitlesSrv([...(norm.ownedRankTitles || []), grantedTitle], nowMs);
       norm.ownedRankTitles = merged;
       norm.rankTitle = grantedTitle;
     }
     norm.seenAt = nowMs;
-    const { needsPersist, ...clean } = norm;
+    if (gid) {
+      const { needsPersist, ...clean } = norm;
+      return {
+        __value: clean,
+        __result: {
+          coins: norm.coins,
+          coinsGain: rewardDef.coins,
+          rank: row.rank,
+          guildName: row.name,
+          title: grantedTitle,
+        },
+      };
+    }
     return {
-      __value: clean,
+      __value: {
+        ...cur,
+        coins: norm.coins,
+        claimedRankWeeks: norm.claimedRankWeeks,
+        ...(grantedTitle ? { rankTitle: norm.rankTitle, ownedRankTitles: norm.ownedRankTitles } : {}),
+      },
       __result: {
         coins: norm.coins,
         coinsGain: rewardDef.coins,
@@ -16265,7 +16625,7 @@ async function handleGuildClaimRank(request, env, user, ctx) {
   if (!memCas.committed) {
     return jsonResp(request, { ok: false, error: memCas.result?.error || 'Không thể nhận quà BXH lúc này.' }, 400);
   }
-  if (memCas.result?.title) {
+  if (gid && memCas.result?.title) {
     invalidateGuildPublicCache(gid, ctx);
     const metaForBadge = await rtdbGet(env, `${base}/meta`).catch(() => null);
     if (metaForBadge) {
@@ -16373,9 +16733,16 @@ async function handleGuildDonate(request, env, user, ctx) {
       cloudDeducted = true;
     }
 
+    const opId = sanitizeGuildOpIdSrv(body.operationId);
     const memCas = await rtdbCas(env, `${base}/members/${user.uid}`, (cur) => {
       if (!cur || typeof cur !== 'object') return { __abort: true, result: { error: 'Bạn chưa gia nhập Hội.' } };
       const norm = normalizeMemberRecordSrv(user.uid, cur, nowMs, gid);
+      if (opId) {
+        if ((norm.lastOpIds || []).includes(opId)) {
+          return { __abort: true, result: { duplicate: true, error: 'Giao dịch này đã được xử lý rồi.' } };
+        }
+        norm.lastOpIds = [...(norm.lastOpIds || []), opId].slice(-6);
+      }
       if (kind === 'xp') {
         if (norm.weekPtsLocked) {
           return {
@@ -16407,7 +16774,7 @@ async function handleGuildDonate(request, env, user, ctx) {
       norm.totalFund += amount;
       norm.seenAt = nowMs;
       const { needsPersist, ...clean } = norm;
-      return { __value: clean, __result: { ptsGain: 0, expGain: 0, shop: norm.shop } };
+      return { __value: clean, __result: { ptsGain: 0, expGain: 0, shop: norm.shop, totalFund: norm.totalFund } };
     });
 
     if (!memCas.committed) {
@@ -16415,13 +16782,35 @@ async function handleGuildDonate(request, env, user, ctx) {
         await rollbackGuildCloudDeductionServer(env, user.uid, preparedCloud, Date.now(), ctx);
         cloudDeducted = false;
       }
-      return jsonResp(request, { ok: false, error: memCas.result?.error || 'Không thể đóng góp lúc này.' }, 400);
+      return jsonResp(
+        request,
+        { ok: false, error: memCas.result?.error || 'Không thể đóng góp lúc này.' },
+        memCas.result?.duplicate ? 409 : 400,
+      );
     }
 
     if (kind === 'fund') {
       await rtdbCas(env, `${base}/perks`, (cur) => {
-        const p = cur && typeof cur === 'object' ? { ...cur } : { fund: 0, owned: { gold: { tier: 1, on: false } }, jobs: [], job: null, gold: null, ledger: [] };
-        p.fund = Math.max(0, Math.floor(Number(p.fund) || 0)) + amount;
+        const p = cur && typeof cur === 'object' ? { ...cur } : { fund: 0, fundTotal: 0, donors: {}, owned: {}, jobs: [], job: null, gold: null, ledger: [] };
+        const prevFund = Math.max(0, Math.floor(Number(p.fund) || 0));
+        p.fund = prevFund + amount;
+        p.fundTotal = Math.max(prevFund, Math.floor(Number(p.fundTotal) || 0)) + amount;
+        const donorsObj = p.donors && typeof p.donors === 'object' ? { ...p.donors } : {};
+        const prevEntry = donorsObj[user.uid] && typeof donorsObj[user.uid] === 'object' ? donorsObj[user.uid] : null;
+        const nextTotal = Math.max(
+          Math.floor(Number(memCas.result?.totalFund) || 0),
+          Math.floor(Number(prevEntry?.total) || 0) + amount,
+        );
+        donorsObj[user.uid] = { shop: memCas.result.shop, total: nextTotal, at: nowMs };
+        const donorEntries = Object.entries(donorsObj);
+        if (donorEntries.length > 80) {
+          donorEntries.sort((a, b) => (Number(b[1]?.total) || 0) - (Number(a[1]?.total) || 0));
+          const trimmed = {};
+          for (const [k, v] of donorEntries.slice(0, 80)) trimmed[k] = v;
+          p.donors = trimmed;
+        } else {
+          p.donors = donorsObj;
+        }
         const ledger = Array.isArray(p.ledger) ? [...p.ledger] : [];
         ledger.push({ type: 'in', who: memCas.result.shop, uid: user.uid, amount, note: 'Góp Quỹ Hội', at: nowMs });
         p.ledger = ledger.slice(-40);
@@ -16480,6 +16869,7 @@ async function handleGuildShopBuy(request, env, user, ctx) {
   }
 
   const isCosmetic = item.kind === 'badge' || item.kind === 'frame' || item.kind === 'bubble' || item.kind === 'flag';
+  const utilGrantId = item.kind === 'util' && item.grant ? `util:${itemId}:${nowMs.toString(36)}` : '';
   const memCas = await rtdbCas(env, `${base}/members/${user.uid}`, (cur) => {
     if (!cur || typeof cur !== 'object') return { __abort: true, result: { error: 'Bạn chưa gia nhập Hội.' } };
     const norm = normalizeMemberRecordSrv(user.uid, cur, nowMs, gid);
@@ -16503,6 +16893,13 @@ async function handleGuildShopBuy(request, env, user, ctx) {
       }
       norm.coins -= item.cost;
       norm.shopBuys = { ...norm.shopBuys, [itemId]: boughtCount + 1 };
+      if (utilGrantId && item.grant && (item.grant.money > 0 || item.grant.fruit > 0)) {
+        norm.unclaimedGrants = appendGuildUnclaimedGrantSrv(
+          norm.unclaimedGrants,
+          { id: utilGrantId, money: item.grant.money || 0, fruit: item.grant.fruit || 0, label: item.name, at: nowMs },
+          nowMs,
+        );
+      }
     }
     norm.seenAt = nowMs;
     const { needsPersist, ...clean } = norm;
@@ -16527,6 +16924,7 @@ async function handleGuildShopBuy(request, env, user, ctx) {
     itemId,
     itemName: item.name,
     kind: item.kind,
+    ...(utilGrantId ? { grantId: utilGrantId } : {}),
     grant: item.grant || null,
     coins: memCas.result.coins,
     serverTime: nowMs,
@@ -16668,9 +17066,33 @@ async function handleGuildPerkStart(request, env, user, ctx) {
   const guildLvInfo = computeGuildLevelSrv(meta?.xp || 0);
   const maxWorkshops = guildLvInfo.level >= GUILD_WORKSHOP_LV2_SRV ? 2 : 1;
   const nowMs = Date.now();
+  const opId = sanitizeGuildOpIdSrv(body.operationId);
   const cas = await rtdbCas(env, `${base}/perks`, (cur) => {
-    const p = cur && typeof cur === 'object' ? { ...cur } : { fund: 0, owned: { gold: { tier: 1, on: false } }, jobs: [], job: null, gold: null, ledger: [] };
-    const existingJobs = normalizePerksJobsSrv(p).filter((j) => Number(j.endsAt) > nowMs);
+    const p = cur && typeof cur === 'object' ? { ...cur } : { fund: 0, owned: {}, jobs: [], job: null, gold: null, ledger: [] };
+    const lastOpIds = Array.isArray(p.lastOpIds) ? p.lastOpIds.filter((x) => typeof x === 'string') : [];
+    if (opId && lastOpIds.includes(opId)) {
+      return { __abort: true, result: { duplicate: true, error: 'Lệnh khởi công này đã được thực hiện rồi.' } };
+    }
+    const allJobs = normalizePerksJobsSrv(p);
+    const doneJobs = allJobs.filter((j) => Number(j.endsAt) > 0 && nowMs >= Number(j.endsAt));
+    const existingJobs = allJobs.filter((j) => Number(j.endsAt) > nowMs);
+    const owned = { ...(p.owned || {}) };
+    const completedNews = [];
+    for (const doneJob of doneJobs) {
+      const donePerkId = String(doneJob.perk || '');
+      const doneDef = GUILD_PERKS_SRV[donePerkId];
+      if (!doneDef) continue;
+      const prevEntry = owned[donePerkId] && typeof owned[donePerkId] === 'object' ? owned[donePerkId] : { tier: 0, on: false };
+      const nextTier = Math.min(doneDef.maxTier, Math.max(1, Math.floor(Number(doneJob.targetTier) || prevEntry.tier + 1)));
+      if (doneDef.cmd) {
+        owned[donePerkId] = { tier: nextTier, on: false };
+      } else {
+        const activePassiveCount = Object.entries(owned).filter(([k, x]) => !GUILD_PERKS_SRV[k]?.cmd && x && x.on).length;
+        const autoOn = Boolean(prevEntry.on) || activePassiveCount < guildLvInfo.perkSlots;
+        owned[donePerkId] = { tier: nextTier, on: autoOn, slotAt: autoOn ? 0 : Number(prevEntry.slotAt) || 0 };
+      }
+      completedNews.push({ name: doneDef.name, tier: nextTier });
+    }
     if (existingJobs.some((j) => j.perk === perkId)) {
       return { __abort: true, result: { error: 'Kỹ năng này hiện đang được nâng cấp trong xưởng!' } };
     }
@@ -16680,9 +17102,7 @@ async function handleGuildPerkStart(request, env, user, ctx) {
         result: { error: `Tất cả Xưởng xây đang bận (${existingJobs.length}/${maxWorkshops})!` },
       };
     }
-    const owned = { ...(p.owned || {}) };
-    const defaultMinTier = perkId === 'gold' ? 1 : 0;
-    const curTier = Math.max(defaultMinTier, Math.floor(Number(owned[perkId]?.tier) || 0));
+    const curTier = Math.max(0, Math.floor(Number(owned[perkId]?.tier) || 0));
     if (curTier >= def.maxTier) {
       return { __abort: true, result: { error: 'Phúc lợi này đã đạt bậc tối đa!' } };
     }
@@ -16709,14 +17129,27 @@ async function handleGuildPerkStart(request, env, user, ctx) {
     const nextJobs = [...existingJobs, job];
     const ledger = Array.isArray(p.ledger) ? [...p.ledger] : [];
     ledger.push({ type: 'out', who: staff.shop, uid: user.uid, amount: cost, note: `Khởi công ${def.name} Bậc ${curTier + 1}`, at: nowMs });
+    const nextOpIds = opId ? [...lastOpIds, opId].slice(-6) : lastOpIds;
     return {
-      __value: { ...p, fund: curFund - cost, jobs: nextJobs, job: nextJobs[0] || null, ledger: ledger.slice(-40) },
-      __result: { job, jobs: nextJobs },
+      __value: { ...p, owned, fund: curFund - cost, jobs: nextJobs, job: nextJobs[0] || null, ledger: ledger.slice(-40), lastOpIds: nextOpIds },
+      __result: { job, jobs: nextJobs, completedNews },
     };
   });
 
   if (!cas.committed) {
-    return jsonResp(request, { ok: false, error: cas.result?.error || 'Không thể khởi công.' }, 400);
+    return jsonResp(request, { ok: false, error: cas.result?.error || 'Không thể khởi công.' }, cas.result?.duplicate ? 409 : 400);
+  }
+  for (const doneInfo of cas.result?.completedNews || []) {
+    runBg(
+      ctx,
+      appendGuildFeedServer(
+        env,
+        staff.gid,
+        'news',
+        { kind: 'sys', text: `🎉 Phúc lợi "${doneInfo.name}" đã hoàn tất nâng lên Bậc ${doneInfo.tier}!`, at: nowMs },
+        ctx,
+      ).catch(() => null),
+    );
   }
   runBg(
     ctx,
@@ -16851,27 +17284,30 @@ async function handleGuildGoldSchedule(request, env, user, ctx) {
   }
   const body = await request.json().catch(() => ({}));
   const nowMs = Date.now();
-  let startAt = 0;
-  let isScheduledSlot = false;
-
-  if (Number.isFinite(Number(body.startAt)) && Number(body.startAt) > nowMs) {
-    const reqStart = Math.floor(Number(body.startAt));
-    if (reqStart < nowMs + GUILD_GOLD_LEAD_MIN_MS_SRV || reqStart > nowMs + GUILD_GOLD_LEAD_MAX_MS_SRV) {
-      return jsonResp(request, { ok: false, error: 'Khung giờ hẹn trước phải cách hiện tại từ 2 đến 48 giờ.' }, 400);
-    }
-    startAt = reqStart;
-    isScheduledSlot = true;
-  } else {
-    const rawDelay = Number(body.delayMins);
-    const delayMins = Math.max(0, Math.min(180, Number.isFinite(rawDelay) ? Math.floor(rawDelay) : 0));
-    startAt = nowMs + delayMins * 60 * 1000;
+  const reqStart = Math.floor(Number(body.startAt) || 0);
+  if (!Number.isFinite(reqStart) || reqStart < nowMs + GUILD_GOLD_LEAD_MIN_MS_SRV || reqStart > nowMs + GUILD_GOLD_LEAD_MAX_MS_SRV) {
+    return jsonResp(request, { ok: false, error: 'Khung giờ hẹn Giờ Vàng phải cách hiện tại từ 2 đến 48 giờ.' }, 400);
   }
+  const vnTimeOfDayMs = ((reqStart + 7 * 3600 * 1000) % 86400000 + 86400000) % 86400000;
+  if (vnTimeOfDayMs !== 20 * 3600 * 1000 && vnTimeOfDayMs !== 21 * 3600 * 1000) {
+    return jsonResp(request, { ok: false, error: 'Chỉ được hẹn Giờ Vàng vào khung 20:00 hoặc 21:00 (giờ VN).' }, 400);
+  }
+  const startAt = reqStart;
+  const isScheduledSlot = true;
   const endAt = startAt + GUILD_GOLD_HOUR_DURATION_MS_SRV;
   const base = guildBasePathSrv(staff.gid);
 
+  const opId = sanitizeGuildOpIdSrv(body.operationId);
   const cas = await rtdbCas(env, `${base}/perks`, (cur) => {
-    const p = cur && typeof cur === 'object' ? { ...cur } : { fund: 0, owned: { gold: { tier: 1, on: false } }, jobs: [], job: null, gold: null, ledger: [] };
-    const goldTier = Math.max(1, Math.min(GUILD_GOLD_TIERS_SRV.length, Math.floor(Number(p.owned?.gold?.tier) || 1)));
+    const p = cur && typeof cur === 'object' ? { ...cur } : { fund: 0, owned: {}, jobs: [], job: null, gold: null, ledger: [] };
+    const lastOpIds = Array.isArray(p.lastOpIds) ? p.lastOpIds.filter((x) => typeof x === 'string') : [];
+    if (opId && lastOpIds.includes(opId)) {
+      return { __abort: true, result: { duplicate: true, error: 'Lịch Giờ Vàng này đã được gửi rồi.' } };
+    }
+    const goldTier = Math.max(0, Math.min(GUILD_GOLD_TIERS_SRV.length, Math.floor(Number(p.owned?.gold?.tier) || 0)));
+    if (goldTier < 1) {
+      return { __abort: true, result: { error: 'Cần mở khóa kỹ năng Giờ Vàng Hội (Bậc 1) trước khi hẹn lịch!' } };
+    }
     const spec = getGuildGoldTierSpecSrv(goldTier);
     const cdMs = spec.cdHours * 3600 * 1000;
     if (p.gold && Number(p.gold.endAt) > nowMs) {
@@ -16893,14 +17329,15 @@ async function handleGuildGoldSchedule(request, env, user, ctx) {
     const gold = { id: `gh_${nowMs.toString(36)}`, startAt, endAt, tier: goldTier, cost: spec.cost, by: staff.shop };
     const ledger = Array.isArray(p.ledger) ? [...p.ledger] : [];
     ledger.push({ type: 'out', who: staff.shop, uid: user.uid, amount: spec.cost, note: `Giờ Vàng Hội Bậc ${goldTier} (60p)`, at: nowMs });
+    const nextOpIds = opId ? [...lastOpIds, opId].slice(-6) : lastOpIds;
     return {
-      __value: { ...p, fund: curFund - spec.cost, gold, lastGoldEndAt: prevEndedAt, ledger: ledger.slice(-40) },
+      __value: { ...p, fund: curFund - spec.cost, gold, lastGoldEndAt: prevEndedAt, ledger: ledger.slice(-40), lastOpIds: nextOpIds },
       __result: { gold, spec },
     };
   });
 
   if (!cas.committed) {
-    return jsonResp(request, { ok: false, error: cas.result?.error || 'Không thể hẹn Giờ Vàng.' }, 400);
+    return jsonResp(request, { ok: false, error: cas.result?.error || 'Không thể hẹn Giờ Vàng.' }, cas.result?.duplicate ? 409 : 400);
   }
   const spec = cas.result.spec;
   const vnDt = new Date(startAt + 7 * 3600 * 1000);
@@ -16976,6 +17413,9 @@ async function handleGuildBoard(request, env, user, ctx) {
   }
   const body = await request.json().catch(() => ({}));
   const text = String(body.text || '').trim().slice(0, GUILD_BOARD_MAX_LEN_SRV);
+  if (text && hasGuildBadWordSrv(text)) {
+    return jsonResp(request, { ok: false, error: 'Nội dung Thông báo ghim chứa từ ngữ không phù hợp!' }, 400);
+  }
   const base = guildBasePathSrv(staff.gid);
   const nowMs = Date.now();
   const board = text ? { text, who: staff.shop, at: nowMs } : null;
@@ -17059,6 +17499,8 @@ async function handleGuildMemberManage(request, env, user, ctx) {
 
     const curWeekKey = getGuildVnWeekKey(nowMs);
     const restoredBase = userCas.result?.restoredBase || {};
+    const scopedTotalFund =
+      restoredBase.totalFundGuildId === staff.gid ? Math.max(0, Math.floor(Number(restoredBase.totalFund) || 0)) : 0;
     const mem = normalizeMemberRecordSrv(
       targetUid,
       {
@@ -17067,6 +17509,7 @@ async function handleGuildMemberManage(request, env, user, ctx) {
         shop: app.shop || 'Tiệm Trái Cây',
         level: app.level || 3,
         role: 'member',
+        totalFund: scopedTotalFund,
         joinedAt: nowMs,
         seenAt: nowMs,
       },
@@ -17112,6 +17555,7 @@ async function handleGuildMemberManage(request, env, user, ctx) {
       cleanupUserAppliedGuildsBg(env, targetUid, userCas.result.prevApplied, ctx);
     }
     const newMemberCount = membersCas.result?.liveCount || liveCount + 1;
+    updateGuildWeekPeakSizeBg(env, staff.gid, newMemberCount, curWeekKey, nowMs, ctx);
     syncGuildDirectoryEntryBg(env, staff.gid, { members: newMemberCount, activeAt: nowMs, updatedAt: nowMs }, ctx, true);
     runBg(
       ctx,
@@ -17214,6 +17658,16 @@ async function handleGuildMemberManage(request, env, user, ctx) {
     }
     await Promise.all(kickTasks);
     syncGuildDirectoryEntryBg(env, staff.gid, { members: Math.max(1, liveCount - 1), updatedAt: nowMs }, ctx, true);
+    runBg(
+      ctx,
+      appendGuildFeedServer(
+        env,
+        staff.gid,
+        'news',
+        { kind: 'sys', text: `👢 ${staff.shop} đã mời "${normTarget.shop}" ra khỏi Hội.`, at: nowMs },
+        ctx,
+      ).catch(() => null),
+    );
     invalidateGuildPublicCache(staff.gid, ctx);
     return jsonResp(request, { ok: true, action, kicksLeft: kickCas.result.kicksLeft });
   }
@@ -17336,26 +17790,53 @@ async function handleGuildChatPost(request, env, user, ctx) {
   if (_guildChatLastSendMap.size > 500) _guildChatLastSendMap.clear();
 
   const activeChatTitle = normalizeRankTitleObjSrv(mem.rankTitle, nowMs);
-  const item = await appendGuildFeedServer(
-    env,
-    gid,
-    'chat',
-    {
-      kind: 'msg',
-      uid: user.uid,
-      who: String(mem.shop || body.shopName || 'Chủ Tiệm').slice(0, 40),
-      role: mem.role || 'member',
-      badge: typeof mem.equippedBadge === 'string' ? mem.equippedBadge : '',
-      frame: typeof mem.equippedFrame === 'string' ? mem.equippedFrame : '',
-      bubble: typeof mem.equippedBubble === 'string' ? mem.equippedBubble : '',
-      tag: normalizeGuildTagSrv(meta.tag || ''),
-      tagColor: /^#[0-9a-fA-F]{6}$/.test(String(meta.color || '')) ? String(meta.color) : '#e11d48',
-      ...(activeChatTitle ? { rankTitle: { ...activeChatTitle, tag: normalizeGuildTagSrv(meta.tag || '') } } : {}),
-      text,
-      at: nowMs,
-    },
-    ctx,
-  );
+  const msgEntry = {
+    kind: 'msg',
+    uid: user.uid,
+    who: String(mem.shop || body.shopName || 'Chủ Tiệm').slice(0, 40),
+    role: mem.role || 'member',
+    badge: typeof mem.equippedBadge === 'string' ? mem.equippedBadge : '',
+    frame: typeof mem.equippedFrame === 'string' ? mem.equippedFrame : '',
+    bubble: typeof mem.equippedBubble === 'string' ? mem.equippedBubble : '',
+    tag: normalizeGuildTagSrv(meta.tag || ''),
+    tagColor: /^#[0-9a-fA-F]{6}$/.test(String(meta.color || '')) ? String(meta.color) : '#e11d48',
+    ...(activeChatTitle ? { rankTitle: { ...activeChatTitle, tag: activeChatTitle.tag || normalizeGuildTagSrv(meta.tag || '') } } : {}),
+    text,
+    at: nowMs,
+  };
+  const chatCas = await rtdbCas(env, `${base}/chat`, (cur) => {
+    const prev = cur && typeof cur === 'object' ? cur : {};
+    const prevItems = Array.isArray(prev.items) ? prev.items.filter(Boolean) : [];
+    if (!isStaff) {
+      for (let i = prevItems.length - 1; i >= 0; i--) {
+        if (prevItems[i] && prevItems[i].uid === user.uid) {
+          const prevAt = Math.floor(Number(prevItems[i].at) || 0);
+          if (prevAt > 0 && nowMs - prevAt < GUILD_CHAT_COOLDOWN_MS_SRV) {
+            return { __abort: true, result: { rateLimited: true, nextSendAt: prevAt + GUILD_CHAT_COOLDOWN_MS_SRV } };
+          }
+          break;
+        }
+      }
+    }
+    const nextSeq = Math.max(0, Math.floor(Number(prev.seq) || 0)) + 1;
+    const nextItem = { ...msgEntry, id: nextSeq };
+    return {
+      __value: { seq: nextSeq, items: prevItems.concat([nextItem]).slice(-GUILD_CHAT_KEEP_SRV) },
+      __result: { item: nextItem, seq: nextSeq },
+    };
+  });
+  if (!chatCas.committed && chatCas.result?.rateLimited) {
+    return jsonResp(
+      request,
+      { ok: false, nextSendAt: chatCas.result.nextSendAt, error: 'Nhắn chậm lại một chút nha!' },
+      429,
+    );
+  }
+  _guildChatRamMap.delete(gid);
+  if (chatCas.committed && chatCas.result?.seq) {
+    runBg(ctx, rtdbPatch(env, `${base}/meta`, { lastChatId: chatCas.result.seq }).catch(() => null));
+  }
+  const item = chatCas.committed ? chatCas.result.item : null;
   touchGuildMemberSeenBg(env, gid, user.uid, nowMs, ctx);
   return jsonResp(request, {
     ok: true,

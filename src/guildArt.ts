@@ -1177,6 +1177,156 @@ const BITMAPS: Record<string, PixelBitmap> = {
       "..krk.kk.krk..",
       "..kk......kk.."
     ]
+  },
+  "tipjar": {
+    "p": {
+      "k": "#2a1c1c",
+      "h": "#fff9c4",
+      "y": "#ffd43b",
+      "o": "#d97706",
+      "b": "#b86b2b",
+      "l": "#eab676",
+      "g": "#e7f5ff",
+      "w": "#ffffff",
+      "c": "#74c0fc",
+      "r": "#e03131",
+      "p": "#ff8787"
+    },
+    "m": [
+      ".....kkkk.....",
+      "....khyyok....",
+      "...kkhyokkk...",
+      "..kllllllllk..",
+      "..kbbbbbbbbk..",
+      "...kkkkkkkk...",
+      "..kgwwwwggck..",
+      ".kgwgprgrrgck.",
+      ".kgwgprrrrgck.",
+      ".kgyygprryyck.",
+      ".kgyhyyryyyok.",
+      ".koyyyyyyoook.",
+      "..kooooooook..",
+      "...kkkkkkkk..."
+    ]
+  },
+  "icedtea": {
+    "p": {
+      "k": "#2a1c1c",
+      "g": "#37b24d",
+      "e": "#8ce99a",
+      "w": "#ffffff",
+      "i": "#a5d8ff",
+      "b": "#4dabf7",
+      "h": "#ffe066",
+      "a": "#f59f00",
+      "d": "#c86d0a",
+      "c": "#d0ebff"
+    },
+    "m": [
+      ".........kkk..",
+      "........kgek..",
+      "..kkkk..kggk..",
+      ".kgeegkkkggk..",
+      ".kgeggggggkk..",
+      ".kkcwwwwwwck..",
+      "..kcwiibwwck..",
+      "..kchaahihck..",
+      "..kchhaaahck..",
+      "..kcaiaaadck..",
+      "...kcaaadck...",
+      "...kcaaadck...",
+      "...kccddcck...",
+      "....kkkkkk...."
+    ]
+  },
+  "craft_cup": {
+    "p": {
+      "k": "#2a1c1c",
+      "y": "#ffd43b",
+      "h": "#fff9c4",
+      "r": "#f03e3e",
+      "p": "#ff8787",
+      "o": "#ff922b",
+      "w": "#fffaf0",
+      "g": "#40c057",
+      "e": "#8ce99a",
+      "s": "#a5d8ff",
+      "b": "#339af0"
+    },
+    "m": [
+      "..y......kkk...",
+      ".yhy....kprk...",
+      "..y..kk.krrk...",
+      "....keekkkpk...",
+      "...kegwwwwkk...",
+      "...kkwwwwwwk...",
+      "..kssppppppsk..",
+      "..ksprrrrrrsk..",
+      "..ksohyyyyysk..",
+      "...ksooooosk...",
+      "....ksooosk....",
+      ".....kbsbk.....",
+      "......kbk......",
+      "....kkssskk....",
+      "....kkkkkkk...."
+    ]
+  },
+  "gold_clock": {
+    "p": {
+      "k": "#2a1c1c",
+      "h": "#fff9c4",
+      "y": "#ffd43b",
+      "o": "#f59f00",
+      "d": "#b45309",
+      "w": "#fffdf5",
+      "c": "#f1e4c3",
+      "r": "#e03131"
+    },
+    "m": [
+      ".kkk..yhy..kkk.",
+      "khyyk..y..kyyok",
+      "kyyookkkkkkoodk",
+      ".kkkhhyyyyyokk.",
+      "..khywwwwwyok..",
+      ".khywwwkwwwyok.",
+      ".khywwwkwwwyok.",
+      ".khywkkrwwwyok.",
+      ".khywkwwwwwyok.",
+      ".koywcccccwook.",
+      "..koywwwwwodk..",
+      "...kkoodddkk...",
+      "..kdkkkkkkkdk..",
+      "..kk.......kk.."
+    ]
+  },
+  "laurel_star": {
+    "p": {
+      "k": "#2a1c1c",
+      "h": "#fff9c4",
+      "y": "#ffd43b",
+      "o": "#d97706",
+      "e": "#8ce99a",
+      "g": "#37b24d",
+      "d": "#2b8a3e",
+      "r": "#e03131",
+      "p": "#ff8787"
+    },
+    "m": [
+      "......kkk......",
+      "..kk.khyok.kk..",
+      ".keekhyyyokeek.",
+      "kegkhhhyyyokgek",
+      "kgdkkhyyyyokdgk",
+      "kdk.khyyyok.kdk",
+      "kdgk.khyok.kgdk",
+      ".kdkkhykyokkdk.",
+      ".kddk.k.k.kddk.",
+      "..kddkprpkddk..",
+      "...kkprrrpkk...",
+      "....krrkrrk....",
+      "...krrk.krrk...",
+      "...kkk...kkk..."
+    ]
   }
 };
 
@@ -1446,6 +1596,143 @@ export function flagSpriteUrl(color: string, iconName = "crown", scale = 3): str
   const url = out.toDataURL();
   DATA_URL_CACHE.set(key, url);
   return url;
+}
+
+// 2b. Animated native-pixel Guild Flag planted cleanly along the shop sidewalk curb
+export function drawStreetGuildFlag(
+  ctx: CanvasRenderingContext2D,
+  poleX: number,
+  curbY: number,
+  color: string,
+  iconName = "crown",
+  time = 0,
+  nightAlpha = 0,
+  flipLeft = false,
+): void {
+  const c = /^#[0-9a-fA-F]{6}$/.test(color) ? color : "#e11d48";
+  const px = Math.round(poleX);
+  const cy = Math.round(curbY);
+  const ink = "#2a1c1c";
+  const dir = flipLeft ? -1 : 1;
+
+  const prevSmooth = ctx.imageSmoothingEnabled;
+  ctx.imageSmoothingEnabled = false;
+
+  // Ground contact shadow on curb
+  ctx.fillStyle = "rgba(40, 20, 30, 0.28)";
+  ctx.fillRect(px - 5, cy - 1, 11, 2);
+
+  // Decorative terracotta/wood sidewalk pedestal base
+  ctx.fillStyle = ink;
+  ctx.fillRect(px - 4, cy - 4, 9, 4);
+  ctx.fillStyle = "#8f5c30";
+  ctx.fillRect(px - 3, cy - 3, 7, 2);
+  ctx.fillStyle = "#d4a373";
+  ctx.fillRect(px - 3, cy - 3, 7, 1);
+  ctx.fillStyle = ink;
+  ctx.fillRect(px - 2, cy - 6, 5, 2);
+  ctx.fillStyle = "#b68444";
+  ctx.fillRect(px - 1, cy - 5, 3, 1);
+
+  // Tall wooden/brass flagpole (compact height when flipped inward on narrow mobile screens to stay below fruit crates)
+  const poleLen = flipLeft ? 18 : 30;
+  const poleTop = cy - (poleLen + 5);
+  ctx.fillStyle = ink;
+  ctx.fillRect(px - 1, poleTop, 3, poleLen);
+  ctx.fillStyle = "#c79a63";
+  ctx.fillRect(px, poleTop + 1, 1, poleLen - 2);
+  ctx.fillStyle = "#f2d399";
+  ctx.fillRect(px, poleTop + 2, 1, Math.min(10, poleLen - 4));
+
+  // Gold finial orb on top of pole
+  ctx.fillStyle = ink;
+  ctx.fillRect(px - 2, poleTop - 3, 5, 4);
+  ctx.fillStyle = "#f59f00";
+  ctx.fillRect(px - 1, poleTop - 2, 3, 2);
+  ctx.fillStyle = "#fff8c4";
+  ctx.fillRect(px - 1, poleTop - 2, 1, 1);
+
+  // Gold tie rings attaching banner to pole
+  ctx.fillStyle = "#ffd43b";
+  ctx.fillRect(px + (dir > 0 ? 1 : -1), poleTop + 3, 1, 1);
+  ctx.fillRect(px + (dir > 0 ? 1 : -1), poleTop + 13, 1, 1);
+
+  // Gently waving swallowtail Guild Banner (15px wide x 13px tall)
+  const bannerW = 15;
+  const bannerH = 13;
+  const topY = poleTop + 2;
+  const lite = shadeHex(c, 0.34);
+  const dark = shadeHex(c, -0.28);
+  const med = shadeHex(c, 0.56);
+
+  const waveAt = (dx: number): number => {
+    if (dx <= 1) return 0;
+    const amp = dx >= 10 ? 1.15 : dx >= 5 ? 0.72 : 0.35;
+    return Math.round(Math.sin(time * 3.1 - dx * 0.42) * amp);
+  };
+
+  for (let dx = 0; dx < bannerW; dx++) {
+    const x = px + dir * (2 + dx);
+    const wy = waveAt(dx);
+    const y0 = topY + wy;
+    const notch = dx >= 12 ? dx - 11 : 0;
+    const midStart = Math.floor(bannerH / 2) - notch + 1;
+    const midEnd = Math.floor(bannerH / 2) + notch - 1;
+
+    for (let dy = 0; dy < bannerH; dy++) {
+      if (notch > 0 && dy >= midStart && dy <= midEnd) continue;
+      const isEdge =
+        dy === 0 ||
+        dy === bannerH - 1 ||
+        dx === 0 ||
+        dx === bannerW - 1 ||
+        (notch > 0 && (dy === midStart - 1 || dy === midEnd + 1));
+      if (isEdge) {
+        ctx.fillStyle = ink;
+      } else if (dy === 1 || dy === 2) {
+        ctx.fillStyle = lite;
+      } else if (dy === bannerH - 2) {
+        ctx.fillStyle = dx % 2 === 0 ? "#ffd43b" : dark;
+      } else if (dy === bannerH - 3) {
+        ctx.fillStyle = dark;
+      } else {
+        ctx.fillStyle = c;
+      }
+      ctx.fillRect(x, y0 + dy, 1, 1);
+    }
+  }
+
+  // Guild emblem inside light medallion centered on banner
+  const midWy = waveAt(6);
+  const medX = dir > 0 ? px + 4 : px - 12;
+  const medY = topY + 2 + midWy;
+  ctx.fillStyle = med;
+  ctx.fillRect(medX, medY, 8, 8);
+  const ic = getBaseIconCanvas(iconName);
+  if (ic) {
+    const fit = Math.min(1, 8 / ic.width, 8 / ic.height);
+    const vw = Math.max(1, Math.round(ic.width * fit));
+    const vh = Math.max(1, Math.round(ic.height * fit));
+    ctx.drawImage(
+      ic,
+      0,
+      0,
+      ic.width,
+      ic.height,
+      Math.round(medX + (8 - vw) / 2),
+      Math.round(medY + (8 - vh) / 2),
+      vw,
+      vh,
+    );
+  }
+
+  // Subtle warm gold glint at dusk/night
+  if (nightAlpha > 0.25) {
+    ctx.fillStyle = `rgba(255, 232, 140, ${(Math.min(0.65, nightAlpha * 0.55)).toFixed(2)})`;
+    ctx.fillRect(px - 1, poleTop - 2, 3, 2);
+  }
+
+  ctx.imageSmoothingEnabled = prevSmooth;
 }
 
 // 3. 24x24 Avatar Frame Corner Flag sprite (optionally tinted with the Guild's own color)
