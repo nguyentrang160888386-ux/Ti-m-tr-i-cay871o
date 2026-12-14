@@ -398,7 +398,7 @@ export const GUILD_PERKS: readonly GuildPerkDef[] = [
   {
     id: 'cool',
     name: 'Trà Đá Miễn Phí',
-    shortDesc: 'Mời khách ly trà đá mát lạnh lúc đứng chờ, giúp khách kiên nhẫn hơn trong ngày nắng nóng.',
+    shortDesc: 'Mời khách ly trà đá mát lạnh lúc đứng chờ, giúp khách kiên nhẫn hơn ở cả 2 tiệm (Tiệm chính & Chi nhánh 2).',
     group: 'cut',
     cls: 'I',
     icon: 'icedtea',
@@ -412,7 +412,7 @@ export const GUILD_PERKS: readonly GuildPerkDef[] = [
   {
     id: 'fixed',
     name: 'Hợp Đồng Điện Nước',
-    shortDesc: 'Trừ thẳng vào tiền mặt bằng & điện nước cố định trên báo cáo cuối ngày của tiệm.',
+    shortDesc: 'Trừ thẳng vào tiền mặt bằng & điện nước cố định mỗi ngày cho cả 2 tiệm (Tiệm chính & Chi nhánh 2).',
     group: 'cut',
     cls: 'I',
     icon: 'bolt',
@@ -426,7 +426,7 @@ export const GUILD_PERKS: readonly GuildPerkDef[] = [
   {
     id: 'prep',
     name: 'Bếp Nhanh Tay',
-    shortDesc: 'Tăng tốc độ gọt trái cây & xay sinh tố tại quầy pha chế, phục vụ khách nhanh hơn.',
+    shortDesc: 'Tăng tốc độ gọt trái cây & xay sinh tố tại quầy pha chế ở cả 2 tiệm (Tiệm chính & Chi nhánh 2).',
     group: 'cut',
     cls: 'I',
     icon: 'blender',
@@ -455,7 +455,7 @@ export const GUILD_PERKS: readonly GuildPerkDef[] = [
   {
     id: 'tax',
     name: 'Kế Toán Hội',
-    shortDesc: 'Giảm trực tiếp số thuế thu nhập phải nộp cuối kỳ. Đáng giá nhất với tiệm lãi lớn.',
+    shortDesc: 'Giảm trực tiếp thuế thu nhập gộp chung của cả 2 tiệm, áp dụng cho cả tờ khai đang chờ nộp và kỳ thuế mới.',
     group: 'cut',
     cls: 'III',
     icon: 'receipt',
@@ -471,7 +471,7 @@ export const GUILD_PERKS: readonly GuildPerkDef[] = [
   {
     id: 'customers',
     name: 'Loa Chiêu Khách',
-    shortDesc: 'Biển hiệu hội kéo thêm khách ghé tiệm trái cây mỗi ngày cho mọi thành viên.',
+    shortDesc: 'Biển hiệu hội kéo thêm khách ghé tiệm mỗi ngày cho cả 2 tiệm (Tiệm chính & Chi nhánh 2).',
     group: 'gain',
     cls: 'III',
     icon: 'megaphone',
@@ -485,7 +485,7 @@ export const GUILD_PERKS: readonly GuildPerkDef[] = [
   {
     id: 'rev',
     name: 'Sổ Vàng Hội',
-    shortDesc: 'Thưởng thêm phần trăm doanh thu cộng thẳng vào tiền két khi chốt sổ cuối ngày.',
+    shortDesc: 'Thưởng thêm phần trăm doanh thu cộng thẳng vào tiền két cuối ngày cho cả 2 tiệm (Tiệm chính & Chi nhánh 2).',
     group: 'gain',
     cls: 'III',
     icon: 'ledger',
@@ -499,7 +499,7 @@ export const GUILD_PERKS: readonly GuildPerkDef[] = [
   {
     id: 'tip',
     name: 'Hũ Tiền Tip',
-    shortDesc: 'Đặt hũ tiền tip trên quầy giúp khách vui tay thưởng tip thường xuyên và hậu hĩnh hơn.',
+    shortDesc: 'Đặt hũ tiền tip trên quầy giúp khách vui tay thưởng tip thường xuyên và hậu hĩnh hơn ở cả 2 tiệm.',
     group: 'gain',
     cls: 'II',
     icon: 'tipjar',
@@ -513,7 +513,7 @@ export const GUILD_PERKS: readonly GuildPerkDef[] = [
   {
     id: 'patience',
     name: 'Mời Thêm Món',
-    shortDesc: 'Gợi ý khéo giúp khách tăng tỉ lệ gọi thêm món thứ 2 trong đơn và gọi thêm ly khi ngồi tại quán.',
+    shortDesc: 'Gợi ý khéo giúp khách tăng tỉ lệ gọi thêm món thứ 2 trong đơn và gọi thêm ly khi ngồi tại cả 2 tiệm.',
     group: 'gain',
     cls: 'II',
     icon: 'watermelon',
@@ -529,7 +529,7 @@ export const GUILD_PERKS: readonly GuildPerkDef[] = [
   {
     id: 'quality',
     name: 'Giảng Đường Pha Chế',
-    shortDesc: 'Chia sẻ bí quyết chọn quả & pha chế giữa cả hội, nâng chất lượng món làm ra mỗi ngày.',
+    shortDesc: 'Chia sẻ bí quyết chọn quả & pha chế giữa cả hội, nâng chất lượng món mỗi ngày ở cả 2 tiệm.',
     group: 'grow',
     cls: 'III',
     icon: 'craft_cup',
@@ -543,7 +543,7 @@ export const GUILD_PERKS: readonly GuildPerkDef[] = [
   {
     id: 'reputation',
     name: 'Tiếng Lành Đồn Xa',
-    shortDesc: 'Mỗi ngày game tiệm tự nhận thêm một lượng Uy Tín cố định.',
+    shortDesc: 'Mỗi ngày game tự cộng thêm Uy Tín cố định 1 lần/ngày (dùng chung cho cả Tiệm chính & Chi nhánh 2).',
     group: 'grow',
     cls: 'II',
     icon: 'laurel_star',
@@ -574,7 +574,7 @@ export const GUILD_PERKS: readonly GuildPerkDef[] = [
   {
     id: 'gold',
     name: 'Giờ Vàng Hội',
-    shortDesc: 'Chủ hội hẹn một khung 60 phút (20:00 hoặc 21:00, hẹn trước 2–48 giờ). Ai vào tiệm đúng giờ được khách đông và tip cao.',
+    shortDesc: 'Chủ hội hẹn một khung 60 phút (20:00 hoặc 21:00, hẹn trước 2–48 giờ). Ai vào tiệm đúng giờ được khách đông và tip cao ở cả 2 tiệm.',
     group: 'cmd',
     cls: 'II',
     icon: 'gold_clock',

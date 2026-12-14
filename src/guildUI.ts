@@ -7,6 +7,14 @@
 // ============================================================================
 
 import {
+  calcBranch2FixedCostCut,
+  calcBranch2ReputationPerDay,
+  calcBranch2RevenueBonus,
+  computeGuildTaxPeriodCut,
+  resolveDeclarationTaxDiscount,
+  sumTaxGroups,
+} from './guildEconomyLogic';
+import {
   GUILD_APPLY_MAX,
   GUILD_APPLY_TTL_H,
   GUILD_BOARD_MAX_LEN,
@@ -258,9 +266,9 @@ const PERK_I18N: Record<
     name: ['Trà Đá Miễn Phí', 'Free Iced Tea', 'Es Teh Gratis'],
     unit: ['% kiên nhẫn', '% patience', '% sabar'],
     desc: [
-      'Mời khách ly trà đá mát lạnh lúc đứng chờ, giúp khách kiên nhẫn hơn trong ngày nắng nóng.',
-      'Serves waiting guests a cool glass of iced tea so they wait more patiently.',
-      'Sajikan es teh segar gratis agar pelanggan makin sabar menunggu.',
+      'Mời khách ly trà đá mát lạnh lúc đứng chờ, giúp khách kiên nhẫn hơn ở cả 2 tiệm (Tiệm chính & Chi nhánh 2).',
+      'Serves waiting guests a cool glass of iced tea so they wait more patiently at both shops (Main & Branch 2).',
+      'Sajikan es teh segar gratis agar pelanggan makin sabar menunggu di kedua toko (Toko Utama & Cabang 2).',
     ],
   },
   fixed: {
@@ -271,9 +279,9 @@ const PERK_I18N: Record<
     name: ['Hợp Đồng Điện Nước', 'Utility Contract', 'Kontrak Listrik & Air'],
     unit: ['% điện nước', '% utilities', '% listrik & air'],
     desc: [
-      'Trừ thẳng vào tiền mặt bằng & điện nước cố định trên báo cáo cuối ngày của tiệm.',
-      'Directly cuts daily fixed rent & utility bills on your end-of-day shop report.',
-      'Potong langsung biaya sewa & listrik harian di laporan akhir hari toko.',
+      'Trừ thẳng vào tiền mặt bằng & điện nước cố định cuối ngày ở cả 2 tiệm (Tiệm chính & Chi nhánh 2).',
+      'Directly cuts daily fixed rent & utility bills on end-of-day reports for both shops (Main & Branch 2).',
+      'Potong langsung biaya sewa & listrik harian di laporan akhir hari untuk kedua toko (Utama & Cabang 2).',
     ],
   },
   prep: {
@@ -284,9 +292,9 @@ const PERK_I18N: Record<
     name: ['Bếp Nhanh Tay', 'Swift Prep', 'Racik Cepat'],
     unit: ['% tốc độ', '% speed', '% cepat'],
     desc: [
-      'Tăng tốc độ gọt trái cây & xay sinh tố tại quầy pha chế, phục vụ khách nhanh hơn.',
-      'Speeds up fruit slicing and smoothie prep so you serve faster.',
-      'Mempercepat potong buah & racik jus agar layanan makin kilat.',
+      'Tăng tốc độ gọt trái cây & xay sinh tố tại quầy pha chế ở cả 2 tiệm (Tiệm chính & Chi nhánh 2).',
+      'Speeds up fruit slicing and smoothie prep across both shops (Main & Branch 2).',
+      'Mempercepat potong buah & racik jus di kedua toko (Toko Utama & Cabang 2).',
     ],
   },
   supply: {
@@ -310,9 +318,9 @@ const PERK_I18N: Record<
     name: ['Kế Toán Hội', 'Guild Accountant', 'Akuntan Grup'],
     unit: ['% thuế', '% tax', '% pajak'],
     desc: [
-      'Giảm trực tiếp số thuế thu nhập phải nộp cuối kỳ. Đáng giá nhất với tiệm lãi lớn.',
-      'Directly reduces end-of-period income tax owed. Most valuable for high-profit shops.',
-      'Mengurangi langsung pajak penghasilan akhir periode. Paling hemat untuk toko omzet besar.',
+      'Giảm trực tiếp thuế thu nhập gộp chung của cả 2 tiệm, áp dụng cho cả tờ khai đang chờ nộp và kỳ thuế mới.',
+      'Directly reduces shared income tax across both shops, applying to both pending unpaid returns and new tax periods.',
+      'Mengurangi langsung pajak penghasilan gabungan kedua toko, berlaku untuk tagihan tertunda maupun periode baru.',
     ],
   },
   customers: {
@@ -323,9 +331,9 @@ const PERK_I18N: Record<
     name: ['Loa Chiêu Khách', 'Guest Caller', 'Pengeras Tamu'],
     unit: ['% khách', '% guests', '% tamu'],
     desc: [
-      'Biển hiệu hội kéo thêm khách ghé tiệm trái cây mỗi ngày cho mọi thành viên.',
-      'Brings extra daily customers to every member’s fruit shop.',
-      'Menarik lebih banyak pelanggan ke toko tiap anggota setiap hari.',
+      'Biển hiệu hội kéo thêm khách ghé mỗi ngày ở cả 2 tiệm (Tiệm chính & Chi nhánh 2).',
+      'Brings extra daily customers to both shops (Main & Branch 2) for every member.',
+      'Menarik lebih banyak pelanggan setiap hari untuk kedua toko (Toko Utama & Cabang 2).',
     ],
   },
   rev: {
@@ -336,9 +344,9 @@ const PERK_I18N: Record<
     name: ['Sổ Vàng Hội', 'Guild Golden Ledger', 'Buku Emas Grup'],
     unit: ['% doanh thu', '% revenue', '% omzet'],
     desc: [
-      'Thưởng thêm phần trăm doanh thu cộng thẳng vào tiền két khi chốt sổ cuối ngày.',
-      'Adds a bonus percentage of daily revenue straight into your register at day close.',
-      'Tambahan persentase omzet langsung masuk kas saat tutup toko akhir hari.',
+      'Thưởng thêm phần trăm doanh thu cộng thẳng vào tiền két khi chốt sổ cuối ngày ở cả 2 tiệm (Tiệm chính & Chi nhánh 2).',
+      'Adds a bonus percentage of daily revenue straight into the register at day close for both shops (Main & Branch 2).',
+      'Tambahan persentase omzet langsung masuk kas saat tutup buku untuk kedua toko (Toko Utama & Cabang 2).',
     ],
   },
   tip: {
@@ -349,9 +357,9 @@ const PERK_I18N: Record<
     name: ['Hũ Tiền Tip', 'Tip Jar', 'Toples Tip'],
     unit: ['% tip', '% tip', '% tip'],
     desc: [
-      'Đặt hũ tiền tip xinh xắn trên quầy, giúp khách vui tay thưởng tip thường xuyên và hậu hĩnh hơn.',
-      'A charming counter tip jar encourages happy guests to tip more often and more generously.',
-      'Toples tip menarik di meja kasir membuat pelanggan lebih sering & royal memberi tip.',
+      'Đặt hũ tiền tip trên quầy giúp khách vui tay thưởng tip thường xuyên và hậu hĩnh hơn ở cả 2 tiệm (Tiệm chính & Chi nhánh 2).',
+      'Counter tip jars encourage happy guests to tip more often and generously at both shops (Main & Branch 2).',
+      'Toples tip di kasir membuat pelanggan lebih sering & royal memberi tip di kedua toko (Toko Utama & Cabang 2).',
     ],
   },
   patience: {
@@ -362,9 +370,9 @@ const PERK_I18N: Record<
     name: ['Mời Thêm Món', 'Extra Order', 'Pesan Tambahan'],
     unit: ['% gọi thêm món', '% extra order', '% pesan tambah'],
     desc: [
-      'Gợi ý khéo giúp khách tăng tỉ lệ gọi thêm món thứ 2 trong đơn và gọi thêm ly khi ngồi tại quán.',
-      'Boosts the chance customers add a 2nd dish to their order or reorder another drink while seated.',
-      'Meningkatkan peluang pelanggan menambah menu ke-2 atau memesan minuman lagi saat duduk.',
+      'Gợi ý khéo giúp khách tăng tỉ lệ gọi thêm món thứ 2 trong đơn và gọi thêm ly khi ngồi tại cả 2 tiệm.',
+      'Boosts the chance customers add a 2nd dish or reorder another drink while seated at both shops.',
+      'Meningkatkan peluang pelanggan menambah menu ke-2 atau pesan minuman lagi di kedua toko.',
     ],
   },
   quality: {
@@ -375,9 +383,9 @@ const PERK_I18N: Record<
     name: ['Giảng Đường Pha Chế', 'Craft Academy', 'Akademi Racik Buah'],
     unit: ['% chất lượng', '% quality', '% kualitas'],
     desc: [
-      'Chia sẻ bí quyết chọn quả & pha chế giữa cả hội, nâng chất lượng món làm ra mỗi ngày.',
-      'Share fruit-picking & blending secrets across the Guild to boost crafted dish quality.',
-      'Berbagi rahasia pilih buah & racikan antar anggota untuk menaikkan kualitas menu harian.',
+      'Chia sẻ bí quyết chọn quả & pha chế giữa cả hội, nâng chất lượng món mỗi ngày ở cả 2 tiệm (Tiệm chính & Chi nhánh 2).',
+      'Share fruit-picking & blending secrets across the Guild to boost dish quality at both shops (Main & Branch 2).',
+      'Berbagi rahasia racikan antar anggota untuk menaikkan kualitas menu setiap hari di kedua toko (Toko Utama & Cabang 2).',
     ],
   },
   reputation: {
@@ -388,9 +396,9 @@ const PERK_I18N: Record<
     name: ['Tiếng Lành Đồn Xa', 'Good Word', 'Nama Harum'],
     unit: [' uy tín/ngày', ' rep/day', ' rep/hari'],
     desc: [
-      'Mỗi ngày game tiệm tự nhận thêm một lượng Uy Tín cố định.',
-      'Your shop gains extra fixed reputation at the end of each in-game day.',
-      'Toko otomatis mendapat tambahan reputasi setiap hari permainan.',
+      'Mỗi ngày game tự nhận thêm Uy Tín cố định 1 lần/ngày (dùng chung cho cả Tiệm chính & Chi nhánh 2).',
+      'Gains fixed reputation once per in-game day (shared across both Main Shop & Branch 2).',
+      'Mendapat tambahan reputasi tetap 1 kali per hari game (berlaku bersama untuk Toko Utama & Cabang 2).',
     ],
   },
   build: {
@@ -414,9 +422,9 @@ const PERK_I18N: Record<
     name: ['Giờ Vàng Hội', 'Golden Hour', 'Jam Emas'],
     unit: ['% khách', '% guests', '% tamu'],
     desc: [
-      'Chủ hội hẹn một khung 60 phút. Ai vào tiệm đúng giờ được khách đông và tip cao.',
-      'Leader schedules a 60-minute window. Active members get extra customers & tips.',
-      'Ketua atur sesi 60 menit. Anggota aktif mendapat lebih banyak tamu & tip.',
+      'Chủ hội hẹn một khung 60 phút. Ai vào tiệm đúng giờ được khách đông và tip cao ở cả 2 tiệm.',
+      'Leader schedules a 60-minute window. Active members get extra customers & tips at both shops.',
+      'Ketua atur sesi 60 menit. Anggota aktif mendapat lebih banyak tamu & tip di kedua toko.',
     ],
   },
   lixi: {
@@ -6207,9 +6215,9 @@ export function renderGuildModal(rt: GuildUIRuntime) {
               U('p', {
                 class: 'sk-sh-desc',
                 children: t(
-                  'Chủ hội hoặc Phó hội hẹn một khung 60 phút (20:00 hoặc 21:00, hẹn trước 2–48 giờ để mọi người kịp biết). Ai mở tiệm đúng giờ được khách đông và tip cao.',
-                  'Leader or Vice books a 60-minute window (20:00 or 21:00 VN, 2–48h ahead). Active members get extra guests & tips.',
-                  'Ketua/Wakil atur sesi 60 menit (20:00 atau 21:00 VN, pesan 2–48 jam sebelumnya). Anggota aktif dapat lebih banyak tamu & tip.'
+                  'Chủ hội hoặc Phó hội hẹn một khung 60 phút (20:00 hoặc 21:00, hẹn trước 2–48 giờ để mọi người kịp biết). Ai mở tiệm đúng giờ được khách đông và tip cao ở cả 2 tiệm.',
+                  'Leader or Vice books a 60-minute window (20:00 or 21:00 VN, 2–48h ahead). Active members get extra guests & tips at both shops.',
+                  'Ketua/Wakil atur sesi 60 menit (20:00 atau 21:00 VN, pesan 2–48 jam sebelumnya). Anggota aktif dapat lebih banyak tamu & tip di kedua toko.'
                 ),
               }),
               goldTier > 0 &&
@@ -8386,6 +8394,11 @@ export function renderGuildModal(rt: GuildUIRuntime) {
             : lang === 'id'
               ? ['Ada juga ', U('b', { children: 'Jam Emas' }), ': Ketua atur jadwal, semua yang masuk tepat waktu dapat tamu ramai dan tip besar.']
               : ['Có thêm ', U('b', { children: 'Giờ Vàng' }), ': Chủ hội hẹn giờ, cả hội vào đúng giờ được khách đông và tip cao.'],
+          lang === 'en'
+            ? ['Note: Guild buffs apply to ', U('b', { children: 'both shops' }), ' (Main & Branch 2); Good Word grants reputation once/day and Guild Accountant cuts the shared tax bill.']
+            : lang === 'id'
+              ? ['Catatan: Buff Grup aktif di ', U('b', { children: 'kedua toko' }), ' (Toko Utama & Cabang 2); Nama Harum tambah reputasi 1x/hari dan Akuntan Grup memotong pajak gabungan.']
+              : ['Lưu ý: Các buff hội đều hoạt động ở ', U('b', { children: 'cả 2 tiệm' }), ' (Tiệm chính & Chi nhánh 2); Tiếng Lành Đồn Xa cộng uy tín 1 lần/ngày và Kế Toán Hội giảm trên thuế gộp chung.'],
         ],
       },
       {
@@ -9301,5 +9314,13 @@ if (typeof window !== 'undefined') {
     flagSpriteUrl,
     drawStreetGuildFlag,
     frameFlagUrl,
+  };
+  (window as any).__TTC_GUILD_ECON = {
+    calcBranch2FixedCostCut,
+    calcBranch2RevenueBonus,
+    calcBranch2ReputationPerDay,
+    computeGuildTaxPeriodCut,
+    resolveDeclarationTaxDiscount,
+    sumTaxGroups,
   };
 }
