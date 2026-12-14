@@ -9,6 +9,7 @@ import {
   GUILD_GOLD_TIERS,
   GUILD_LEAVE_LOCK_MS,
   GUILD_MIN_CHEST_PTS,
+  GUILD_MIN_DAY,
   GUILD_MIN_LEVEL,
   GUILD_PERKS,
   GUILD_RANK_CLAIM_WEEKS,
@@ -23,6 +24,7 @@ import {
   buildGuildSettingsPatch,
   canAccessGuildAtLevel,
   canCreateGuild,
+  evaluateGuildJoinEligibility,
   canEarnPointsInGuildThisWeek,
   canOpenGuildSettings,
   computeGuildActiveBuffs,
@@ -86,13 +88,20 @@ import {
   selectCronGuildPruneBatch,
 } from './guildLogic';
 
-test('canAccessGuildAtLevel enforces level 3 for players and allows admin override', () => {
+test('canAccessGuildAtLevel & evaluateGuildJoinEligibility enforce level 3 + 15 days and allow admin override', () => {
   assert.equal(GUILD_MIN_LEVEL, 3);
+  assert.equal(GUILD_MIN_DAY, 15);
   assert.equal(canAccessGuildAtLevel(1, false), false);
   assert.equal(canAccessGuildAtLevel(2, false), false);
   assert.equal(canAccessGuildAtLevel(3, false), true);
   assert.equal(canAccessGuildAtLevel(12, false), true);
   assert.equal(canAccessGuildAtLevel(1, true), true);
+
+  assert.deepEqual(evaluateGuildJoinEligibility(2, 20, false), { ok: false, levelOk: false, dayOk: true });
+  assert.deepEqual(evaluateGuildJoinEligibility(3, 14, false), { ok: false, levelOk: true, dayOk: false });
+  assert.deepEqual(evaluateGuildJoinEligibility(2, 10, false), { ok: false, levelOk: false, dayOk: false });
+  assert.deepEqual(evaluateGuildJoinEligibility(3, 15, false), { ok: true, levelOk: true, dayOk: true });
+  assert.deepEqual(evaluateGuildJoinEligibility(1, 1, true), { ok: true, levelOk: true, dayOk: true });
 });
 
 test('computeGuildLevelFromXp progresses accurately across levels 1..10 with workshops and balanced passive buffs', () => {
@@ -529,7 +538,7 @@ test('Multi-Guild name/tag normalization, validation, creation eligibility & ren
 
   const now = 1_750_000_000_000;
   assert.equal(GUILD_CREATE_LEVEL, 8);
-  assert.equal(GUILD_CREATE_COST, 50_000_000);
+  assert.equal(GUILD_CREATE_COST, 100_000_000);
   assert.equal(canCreateGuild({ shopLevel: GUILD_CREATE_LEVEL - 1, money: GUILD_CREATE_COST, nowMs: now, isAdmin: false }).ok, false);
   assert.equal(canCreateGuild({ shopLevel: GUILD_CREATE_LEVEL, money: GUILD_CREATE_COST - 1, nowMs: now, isAdmin: false }).ok, false);
   assert.equal(canCreateGuild({ shopLevel: GUILD_CREATE_LEVEL, money: GUILD_CREATE_COST, leaveLockUntil: now + 60_000, nowMs: now, isAdmin: false }).ok, false);

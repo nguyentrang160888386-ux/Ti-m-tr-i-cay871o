@@ -1722,6 +1722,7 @@ export interface GuildUnclaimedGrant {
 export interface GuildStateResponse extends WorkerBaseResponse {
   exists?: boolean;
   minLevel?: number;
+  minDay?: number;
   createLevel?: number;
   createCost?: number;
   isAdmin?: boolean;
@@ -1879,6 +1880,7 @@ export async function guildJoinApi(payload: {
   guildId: string;
   shopName: string;
   level: number;
+  day?: number;
 }): Promise<WorkerBaseResponse & { joined?: boolean; applied?: boolean; guildId?: string }> {
   return callWorker('/api/guild/join', {
     method: 'POST',

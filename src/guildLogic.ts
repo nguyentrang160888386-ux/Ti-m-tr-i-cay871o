@@ -4,8 +4,9 @@
 // ============================================================================
 
 export const GUILD_MIN_LEVEL = 3;
+export const GUILD_MIN_DAY = 15;
 export const GUILD_CREATE_LEVEL = 8;
-export const GUILD_CREATE_COST = 50_000_000; // 50.000.000đ tiền mặt lập hội mới
+export const GUILD_CREATE_COST = 100_000_000; // 100.000.000đ tiền mặt lập hội mới
 export const GUILD_RENAME_COST = 300; // 300 Vé Fruit đổi tên/tag hội
 export const GUILD_RENAME_GAP_H = 24;
 export const GUILD_RENAME_GAP_MS = GUILD_RENAME_GAP_H * 3600 * 1000;
@@ -1102,6 +1103,25 @@ export function canAccessGuildAtLevel(level: number, isAdmin = false): boolean {
   if (isAdmin) return true;
   const lv = Math.floor(Number(level) || 1);
   return lv >= GUILD_MIN_LEVEL;
+}
+
+export function evaluateGuildJoinEligibility(
+  level: number,
+  day: number,
+  isAdmin = false,
+): { ok: boolean; levelOk: boolean; dayOk: boolean } {
+  if (isAdmin) {
+    return { ok: true, levelOk: true, dayOk: true };
+  }
+  const lv = Math.floor(Number(level) || 1);
+  const d = Math.floor(Number(day) || 1);
+  const levelOk = lv >= GUILD_MIN_LEVEL;
+  const dayOk = d >= GUILD_MIN_DAY;
+  return {
+    ok: levelOk && dayOk,
+    levelOk,
+    dayOk,
+  };
 }
 
 /**

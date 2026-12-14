@@ -7,6 +7,7 @@
 
 import {
   GUILD_CREATE_LEVEL,
+  GUILD_MIN_DAY,
   GUILD_MIN_LEVEL,
   GUILD_TUT_MIN_DAY,
   isVisibleBlockingElementMetrics,
@@ -681,9 +682,9 @@ export function renderGuildTutorialHost(rt: GuildTutRuntime) {
           )
         : step3Kind === 'gate'
           ? t(
-              `Đạt <b>Cấp tiệm ${GUILD_MIN_LEVEL}</b> bạn có thể gia nhập hội, còn đạt <b>Cấp ${GUILD_CREATE_LEVEL}</b> có thể tự lập hội riêng! Trong lúc chờ, xem trước các hội bên dưới nha.`,
-              `Reach <b>Shop Lv.${GUILD_MIN_LEVEL}</b> to join a guild, or <b>Lv.${GUILD_CREATE_LEVEL}</b> to create your own! Meanwhile, preview active guilds below.`,
-              `Capai <b>Toko Lv.${GUILD_MIN_LEVEL}</b> untuk gabung grup, atau <b>Lv.${GUILD_CREATE_LEVEL}</b> untuk buat grup sendiri! Sambil menunggu, lihat grup aktif di bawah.`
+              `Đạt <b>Cấp tiệm ${GUILD_MIN_LEVEL}</b> và <b>Ngày ${GUILD_MIN_DAY}</b> bạn có thể gia nhập hội, còn đạt <b>Cấp ${GUILD_CREATE_LEVEL}</b> có thể tự lập hội riêng! Trong lúc chờ, xem trước các hội bên dưới nha.`,
+              `Reach <b>Shop Lv.${GUILD_MIN_LEVEL}</b> and <b>Day ${GUILD_MIN_DAY}</b> to join a guild, or <b>Lv.${GUILD_CREATE_LEVEL}</b> to create your own! Meanwhile, preview active guilds below.`,
+              `Capai <b>Toko Lv.${GUILD_MIN_LEVEL}</b> dan <b>Hari ${GUILD_MIN_DAY}</b> untuk gabung grup, atau <b>Lv.${GUILD_CREATE_LEVEL}</b> untuk buat grup sendiri! Sambil menunggu, lihat grup aktif di bawah.`
             )
           : step3Kind === 'lobby'
             ? t(

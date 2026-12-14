@@ -2,7 +2,7 @@
 // HỘI CHỦ TIỆM — PORT 1:1 CHUẨN GIAO DIỆN & LOGIC TIỆM NÉT CỎ (MULTI-GUILD)
 // - Khớp từng thẻ DOM, class CSS, sprite pixel-art và luồng tương tác bản gốc
 // - Hỗ trợ đầy đủ đa ngôn ngữ: Tiếng Việt (vi), English (en), Bahasa Indonesia (id)
-// - Mọi người chơi đủ điều kiện đều lập Hội (Cấp 8 + 50.000.000đ) hoặc tìm/vào Hội (Cấp 3)
+// - Mọi người chơi đủ điều kiện đều lập Hội (Cấp 8 + 100.000.000đ) hoặc tìm/vào Hội (Cấp 3 + Ngày 15)
 // - Tối ưu tài nguyên máy chủ: Sharded guild/guilds/{gid} · 0 Firestore reads · Adaptive Backoff
 // ============================================================================
 
@@ -43,6 +43,7 @@ import {
   GUILD_LEAVE_LOCK_H,
   GUILD_LEVELS,
   GUILD_MIN_CHEST_PTS,
+  GUILD_MIN_DAY,
   GUILD_MIN_LEVEL,
   GUILD_NAME_MAX,
   GUILD_NAME_MIN,
@@ -71,6 +72,7 @@ import {
   canAccessGuildAtLevel,
   canCreateGuild,
   canOpenGuildSettings,
+  evaluateGuildJoinEligibility,
   computeGuildActiveBuffs,
   computeGuildDailyMetricDeltas,
   computeGuildLevelFromXp,
@@ -1501,6 +1503,7 @@ export function renderGuildModal(rt: GuildUIRuntime) {
   const h = (n: number): string => fmtNum(n, lang);
 
   const shopLevel = Math.max(1, Math.floor(Number(rt.shopLevel) || 1));
+  const shopDay = Math.max(1, Math.floor(Number(rt.shopState?.day) || 1));
   const shopName = String(rt.shopName || '').trim() || t('Tiệm Trái Cây', 'Fruit Shop', 'Toko Buah');
   const cloud = useCloudState ? useCloudState() : null;
   const uid = String(cloud?.user?.uid || '').trim();
@@ -1779,7 +1782,8 @@ export function renderGuildModal(rt: GuildUIRuntime) {
   qf(() => {
     if (!mState.open || !uid) return;
     const isAdminKnown = Boolean(cachedSnap?.isAdmin || cloud?.isAdmin);
-    if (!canAccessGuildAtLevel(shopLevel, isAdminKnown)) return;
+    const hasGuildKnown = Boolean(data?.mine || cachedSnap?.mine);
+    if (!hasGuildKnown && !canAccessGuildAtLevel(shopLevel, isAdminKnown)) return;
     if (subView === 'apps' || (subView === 'main' && (mState.tab === 'members' || mState.tab === 'levels'))) {
       fetchState({ fresh: false, silent: true });
     }
@@ -1790,7 +1794,8 @@ export function renderGuildModal(rt: GuildUIRuntime) {
     if (mState.tab === 'chat' || mState.tab === 'news') return;
     if (subView === 'create' || subView === 'rename' || subView === 'settings') return;
     const isAdminKnown = Boolean(cachedSnap?.isAdmin || cloud?.isAdmin);
-    if (!canAccessGuildAtLevel(shopLevel, isAdminKnown)) return;
+    const hasGuildKnown = Boolean(data?.mine || cachedSnap?.mine);
+    if (!hasGuildKnown && !canAccessGuildAtLevel(shopLevel, isAdminKnown)) return;
     const timer = setInterval(() => {
       if (typeof document !== 'undefined' && document.hidden) return;
       fetchState({ fresh: false, silent: true });
@@ -1801,8 +1806,6 @@ export function renderGuildModal(rt: GuildUIRuntime) {
   // Đồng bộ ngầm buff & Giờ Vàng khi người chơi đang bán hàng ngoài bảng Hội (ăn Edge Cache 45s)
   qf(() => {
     if (mState.open || !uid || !data?.exists || !data?.mine) return;
-    const isAdminKnown = Boolean(cachedSnap?.isAdmin || cloud?.isAdmin);
-    if (!canAccessGuildAtLevel(shopLevel, isAdminKnown)) return;
     let bootTimer: any = null;
     if (Date.now() - cachedAt > GUILD_BUFF_SYNC_MS) {
       bootTimer = setTimeout(() => {
@@ -2407,7 +2410,7 @@ export function renderGuildModal(rt: GuildUIRuntime) {
           await cloud?.syncNow?.();
         } catch {}
       }
-      const res = await guildJoinApi({ guildId: targetGuild.id, shopName, level: shopLevel });
+      const res = await guildJoinApi({ guildId: targetGuild.id, shopName, level: shopLevel, day: shopDay });
       if (!res?.ok) {
         G(apiErr(res, 'Không thể tham gia Hội lúc này.', 'Could not join Guild right now.', 'Gagal bergabung ke Grup.'), 'bad');
         return;
@@ -4725,9 +4728,9 @@ export function renderGuildModal(rt: GuildUIRuntime) {
                 t(' cho bạn bè để tìm hội của bạn. ', ' with friends so they can find your Guild. ', ' ke teman agar bisa menemukan Grupmu. '),
                 guild.mode === 'open'
                   ? t(
-                      `Hội đang cho vào tự do từ cấp ${GUILD_MIN_LEVEL}.`,
-                      `Open to join from Shop Lv.${GUILD_MIN_LEVEL}.`,
-                      `Terbuka bebas mulai Toko Lv.${GUILD_MIN_LEVEL}.`
+                      `Hội đang cho vào tự do từ Cấp ${GUILD_MIN_LEVEL} · Ngày ${GUILD_MIN_DAY}.`,
+                      `Open to join from Shop Lv.${GUILD_MIN_LEVEL} · Day ${GUILD_MIN_DAY}.`,
+                      `Terbuka bebas mulai Toko Lv.${GUILD_MIN_LEVEL} · Hari ${GUILD_MIN_DAY}.`
                     )
                   : t(
                       'Hội đang cần duyệt: đơn xin vào hiện ở nút Đơn xin vào bên dưới.',
@@ -7669,7 +7672,8 @@ export function renderGuildModal(rt: GuildUIRuntime) {
   // MULTI-GUILD LOBBY / FIND GUILD (1:1 TIỆM NÉT CỎ)
   // ==========================================================================
   const renderGateOrJoin = () => {
-    const canJoin = canAccessGuildAtLevel(shopLevel, isAdmin);
+    const joinCheck = evaluateGuildJoinEligibility(shopLevel, shopDay, isAdmin);
+    const canJoin = joinCheck.ok;
     const browseHead = U('div', {
       class: 'lb-head',
       children: [
@@ -7792,20 +7796,29 @@ export function renderGuildModal(rt: GuildUIRuntime) {
                   children: [
                     U('b', {
                       children: t(
-                        `Gia nhập hội mở ở cấp tiệm ${GUILD_MIN_LEVEL}`,
-                        `Guild unlocks at Shop Lv.${GUILD_MIN_LEVEL}`,
-                        `Grup terbuka di Toko Lv.${GUILD_MIN_LEVEL}`
+                        `Gia nhập hội mở ở Cấp ${GUILD_MIN_LEVEL} · Ngày ${GUILD_MIN_DAY}`,
+                        `Guild unlocks at Shop Lv.${GUILD_MIN_LEVEL} · Day ${GUILD_MIN_DAY}`,
+                        `Grup terbuka di Toko Lv.${GUILD_MIN_LEVEL} · Hari ${GUILD_MIN_DAY}`
                       ),
                     }),
                     U('ul', {
                       class: 'gd-req',
-                      children: U('li', {
-                        class: shopLevel >= GUILD_MIN_LEVEL ? 'ok' : 'no',
-                        children: [
-                          pxImg(U, shopLevel >= GUILD_MIN_LEVEL ? 'check' : 'close', 1),
-                          ` ${t('Cấp tiệm', 'Shop Lv.', 'Toko Lv.')} ${shopLevel} / ${GUILD_MIN_LEVEL}`,
-                        ],
-                      }),
+                      children: [
+                        U('li', {
+                          class: joinCheck.levelOk ? 'ok' : 'no',
+                          children: [
+                            pxImg(U, joinCheck.levelOk ? 'check' : 'close', 1),
+                            ` ${t('Cấp tiệm', 'Shop Lv.', 'Toko Lv.')} ${shopLevel} / ${GUILD_MIN_LEVEL}`,
+                          ],
+                        }),
+                        U('li', {
+                          class: joinCheck.dayOk ? 'ok' : 'no',
+                          children: [
+                            pxImg(U, joinCheck.dayOk ? 'check' : 'close', 1),
+                            ` ${t('Ngày game', 'Game Day', 'Hari game')} ${shopDay} / ${GUILD_MIN_DAY}`,
+                          ],
+                        }),
+                      ],
                     }),
                     U('p', {
                       children: t(
@@ -7914,7 +7927,14 @@ export function renderGuildModal(rt: GuildUIRuntime) {
         if (canGiveTut) tutAssigned = true;
 
         const actionBtn = !canJoin
-          ? U('button', { type: 'button', class: 'btn btn-gray tiny', disabled: true, children: t(`Cấp ${GUILD_MIN_LEVEL}`, `Lv.${GUILD_MIN_LEVEL}`, `Lv.${GUILD_MIN_LEVEL}`) })
+          ? U('button', {
+              type: 'button',
+              class: 'btn btn-gray tiny',
+              disabled: true,
+              children: !joinCheck.levelOk
+                ? t(`Cấp ${GUILD_MIN_LEVEL}`, `Lv.${GUILD_MIN_LEVEL}`, `Lv.${GUILD_MIN_LEVEL}`)
+                : t(`Ngày ${GUILD_MIN_DAY}`, `Day ${GUILD_MIN_DAY}`, `Hari ${GUILD_MIN_DAY}`),
+            })
           : leaveLockRemainMs > 0
             ? U('button', { type: 'button', class: 'btn btn-gray tiny', disabled: true, children: fmtCountdownText(leaveLockRemainMs, lang) })
             : isApplied
@@ -9310,6 +9330,8 @@ if (typeof window !== 'undefined') {
     },
     LeaderboardTab: GuildLeaderboardEmbed,
     MIN_LEVEL: GUILD_MIN_LEVEL,
+    MIN_DAY: GUILD_MIN_DAY,
+    CREATE_COST: GUILD_CREATE_COST,
     iconSpriteUrl,
     flagSpriteUrl,
     drawStreetGuildFlag,

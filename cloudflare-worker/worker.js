@@ -12745,8 +12745,9 @@ export class PlaySessionDO {
 // ============================================================================
 
 const GUILD_MIN_LEVEL_SRV = 3;
+const GUILD_MIN_DAY_SRV = 15;
 const GUILD_CREATE_LEVEL_SRV = 8;
-const GUILD_CREATE_COST_SRV = 50_000_000;
+const GUILD_CREATE_COST_SRV = 100_000_000;
 const GUILD_RENAME_COST_SRV = 300;
 const GUILD_RENAME_GAP_H_SRV = 24;
 const GUILD_RENAME_GAP_MS_SRV = GUILD_RENAME_GAP_H_SRV * 3600 * 1000;
@@ -14880,6 +14881,7 @@ async function buildLobbyGuildStateResp(request, env, user, prof, searchQ, nowMs
     ok: true,
     exists: false,
     minLevel: GUILD_MIN_LEVEL_SRV,
+    minDay: GUILD_MIN_DAY_SRV,
     createLevel: GUILD_CREATE_LEVEL_SRV,
     createCost: GUILD_CREATE_COST_SRV,
     isAdmin: Boolean(user.isAdmin),
@@ -15115,6 +15117,7 @@ async function handleGuildState(request, env, user, ctx) {
     ok: true,
     exists: true,
     minLevel: GUILD_MIN_LEVEL_SRV,
+    minDay: GUILD_MIN_DAY_SRV,
     createLevel: GUILD_CREATE_LEVEL_SRV,
     createCost: GUILD_CREATE_COST_SRV,
     isAdmin: Boolean(user.isAdmin),
@@ -16022,6 +16025,7 @@ async function handleGuildJoin(request, env, user, ctx) {
       );
     }
     verifiedLevel = Math.max(1, Math.floor(Number(accDoc.level) || 1));
+    const verifiedDay = Math.max(1, Math.floor(Number(accDoc.day) || 1));
     if (accDoc.shopName) shopName = String(accDoc.shopName).trim().slice(0, 40);
     if (verifiedLevel < GUILD_MIN_LEVEL_SRV) {
       return jsonResp(
@@ -16030,6 +16034,17 @@ async function handleGuildJoin(request, env, user, ctx) {
           ok: false,
           code: 'LEVEL_REQUIRED',
           error: `Tiệm cần đạt tối thiểu Cấp ${GUILD_MIN_LEVEL_SRV} mới có thể tham gia Hội Nhóm!`,
+        },
+        403,
+      );
+    }
+    if (verifiedDay < GUILD_MIN_DAY_SRV) {
+      return jsonResp(
+        request,
+        {
+          ok: false,
+          code: 'DAY_REQUIRED',
+          error: `Tiệm cần hoạt động tối thiểu ${GUILD_MIN_DAY_SRV} ngày game mới có thể tham gia Hội Nhóm!`,
         },
         403,
       );
