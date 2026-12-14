@@ -29,6 +29,8 @@ export interface ArcadeChannelHandlers {
   onRemoteRtc?: (roomId: string, fromPid: string, data: any) => void;
 }
 
+export const ARCADE_ENABLED = false;
+
 const ROOM_TTL_MS = 55000;
 const ROOM_GC_MS = 180000;
 const HEARTBEAT_MS = 20000;
@@ -98,6 +100,7 @@ function getShopIdentity(): ArcadeIdentity {
 }
 
 function canAccessArcade(): boolean {
+  if (!ARCADE_ENABLED) return false;
   try {
     const cloud: any = ttcCloud || (window as any).ttcCloud;
     if (!cloud || !cloud.user || !cloud.user.uid || cloud.user.isAnonymous) {
@@ -118,6 +121,9 @@ function canAccessArcade(): boolean {
 const CARO_CLAIM_DISABLED: boolean = true;
 
 function claimCouponsToShop(source: 'caro' | 'masoi', amountVnd: number): { ok: boolean; vnd: number; why?: string } {
+  if (!ARCADE_ENABLED) {
+    return { ok: false, vnd: 0, why: 'Phố game đang tạm đóng' };
+  }
   if (source === 'caro' && CARO_CLAIM_DISABLED) {
     return { ok: false, vnd: 0, why: 'Tính năng rút tiền Caro về tiệm đang tạm khóa' };
   }
@@ -162,6 +168,18 @@ function summaryDiffKey(sum: any): string {
 const activeSessions = new Set<{ disconnect: () => void }>();
 
 function connectChannel(channelName: string, handlers: ArcadeChannelHandlers) {
+  if (!ARCADE_ENABLED) {
+    return {
+      publishRooms: () => {},
+      publishState: () => {},
+      unpublishRooms: () => {},
+      watchRoomState: () => {},
+      unwatchRoomState: () => {},
+      sendToRoom: () => {},
+      setLobbyActive: () => {},
+      disconnect: () => {},
+    };
+  }
   let rtdb: ReturnType<typeof getDatabase> | null = null;
   try {
     rtdb = getDatabase();
@@ -540,6 +558,7 @@ function compactLeaderboardCache(game: 'caro' | 'masoi', list: any[], myUid: str
 }
 
 function refreshLeaderboard(game: 'caro' | 'masoi', force = false): Promise<void> {
+  if (!ARCADE_ENABLED) return Promise.resolve();
   const now = Date.now();
   if (!force && boardFetchedAt[game] > 0 && now - boardFetchedAt[game] < BOARD_CACHE_TTL_MS) {
     return Promise.resolve();
@@ -592,6 +611,7 @@ function boardSigOf(game: 'caro' | 'masoi', uid: string, clean: Record<string, a
 }
 
 function publishLeaderboardEntry(game: 'caro' | 'masoi', entry: Record<string, any>) {
+  if (!ARCADE_ENABLED) return;
   if (!entry || typeof entry !== 'object') return;
   const idInfo = getShopIdentity();
   const uid = String(entry.uid || idInfo.uid || '').trim();
@@ -634,10 +654,12 @@ function publishLeaderboardEntry(game: 'caro' | 'masoi', entry: Record<string, a
 }
 
 function getLeaderboardEntries(game: 'caro' | 'masoi'): any[] {
+  if (!ARCADE_ENABLED) return [];
   return Array.isArray(boardCaches[game]) ? boardCaches[game].slice() : [];
 }
 
 function onLeaderboardUpdate(game: 'caro' | 'masoi', cb: () => void): () => void {
+  if (!ARCADE_ENABLED) return () => {};
   if (!boardRefreshCbs[game]) boardRefreshCbs[game] = [];
   boardRefreshCbs[game].push(cb);
   // Ma Sói không gọi refreshLeaderboard riêng nên giữ tự nạp 1 lần khi đăng ký (không giữ listener nền)
@@ -670,6 +692,9 @@ function disconnectAllChannels() {
 async function claimMasoiWalletToShop(
   amountVnd: number,
 ): Promise<{ ok: boolean; amount: number; vnd: number; why?: string; dailyUsed?: number; dailyCap?: number }> {
+  if (!ARCADE_ENABLED) {
+    return { ok: false, amount: 0, vnd: 0, why: 'Phố game đang tạm đóng' };
+  }
   const cleanAmount = Math.max(0, Math.floor(Number(amountVnd) || 0));
   if (cleanAmount <= 0) {
     return { ok: false, amount: 0, vnd: 0, why: 'Ví Sói đang trống' };
@@ -709,8 +734,14 @@ const arcadeBridge = {
   canAccessArcade,
   claimCoupons: claimCouponsToShop,
   claimMasoiWallet: claimMasoiWalletToShop,
-  getMasoiSeasonRewards: () => fetchMasoiRewardsApi(),
-  claimMasoiSeasonReward: (season: number) => claimMasoiSeasonRewardApi(season),
+  getMasoiSeasonRewards: () =>
+    ARCADE_ENABLED
+      ? fetchMasoiRewardsApi()
+      : Promise.resolve({ ok: false, error: 'Phố game đang tạm đóng' }),
+  claimMasoiSeasonReward: (season: number) =>
+    ARCADE_ENABLED
+      ? claimMasoiSeasonRewardApi(season)
+      : Promise.resolve({ ok: false, error: 'Phố game đang tạm đóng' }),
   connectChannel,
   disconnectAllChannels,
   publishLeaderboardEntry,
@@ -719,15 +750,17 @@ const arcadeBridge = {
   onLeaderboardUpdate,
 };
 
-try {
-  if (ttcCloud && typeof ttcCloud.subscribe === 'function') {
-    ttcCloud.subscribe(() => {
-      try {
-        (window as any).NetcoArcade?.refreshPosition?.();
-      } catch {}
-    });
-  }
-} catch {}
+if (ARCADE_ENABLED) {
+  try {
+    if (ttcCloud && typeof ttcCloud.subscribe === 'function') {
+      ttcCloud.subscribe(() => {
+        try {
+          (window as any).NetcoArcade?.refreshPosition?.();
+        } catch {}
+      });
+    }
+  } catch {}
 
-(window as any).__TTC_ARCADE_BRIDGE = arcadeBridge;
+  (window as any).__TTC_ARCADE_BRIDGE = arcadeBridge;
+}
 export default arcadeBridge;

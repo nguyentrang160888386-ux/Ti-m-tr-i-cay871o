@@ -4,7 +4,7 @@ import './index.css';
 import './firebaseCloud';
 import './drawEventEngine';
 import './raceEventEngine';
-import './arcadeEngine';
+// Tạm ngắt kết nối Phố game: import './arcadeEngine';
 import './templeEngine';
 import './translations_id';
 import './coupleUI';
