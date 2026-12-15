@@ -3,7 +3,6 @@ import { getAnalytics, isSupported as isAnalyticsSupported } from 'firebase/anal
 import {
   browserLocalPersistence,
   browserPopupRedirectResolver,
-  createUserWithEmailAndPassword,
   getAuth,
   GoogleAuthProvider,
   indexedDBLocalPersistence,
@@ -13,7 +12,6 @@ import {
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
-  updateProfile,
   User,
 } from 'firebase/auth';
 import {
@@ -11356,7 +11354,7 @@ class TtcCloudManager {
         this.bridge?.notify(
           isUsername
             ? `Tên đăng nhập "${cleanIdentifier}" hoặc mật khẩu chưa chính xác!`
-            : 'Gmail hoặc mật khẩu chưa chính xác! Nếu bạn chưa có tài khoản, hãy chuyển sang mục "Đăng ký mới" nha.',
+            : 'Gmail hoặc mật khẩu chưa chính xác! Nếu bạn chưa có tài khoản, hãy chọn "Đăng nhập bằng Google" nha.',
           'bad',
         );
       } else if (code === 'auth/invalid-email') {
@@ -11380,65 +11378,15 @@ class TtcCloudManager {
   }
 
   async registerWithAccountPassword(
-    identifier: string,
-    password: string,
-    confirmPassword?: string,
+    _identifier: string,
+    _password: string,
+    _confirmPassword?: string,
   ): Promise<boolean> {
-    if (this.syncing) return false;
-    const { email, isUsername, cleanIdentifier } = this.normalizeIdentifierToEmail(identifier);
-    if (!email) {
-      this.bridge?.notify(
-        isUsername
-          ? 'Tên đăng nhập cần tối thiểu 3 ký tự (chữ hoặc số, không dấu) nha!'
-          : 'Vui lòng nhập Gmail hoặc Tên đăng nhập hợp lệ nha!',
-        'bad',
-      );
-      return false;
-    }
-    if (!password || password.length < 6) {
-      this.bridge?.notify('Mật khẩu cần có ít nhất 6 ký tự để bảo mật nha!', 'bad');
-      return false;
-    }
-    if (confirmPassword !== undefined && password !== confirmPassword) {
-      this.bridge?.notify('Mật khẩu nhập lại không khớp!', 'bad');
-      return false;
-    }
-
-    this.syncing = true;
-    this.emit();
-    try {
-      const cred = await createUserWithEmailAndPassword(auth, email, password);
-      if (cred.user) {
-        if (isUsername) {
-          await updateProfile(cred.user, { displayName: cleanIdentifier }).catch(() => undefined);
-        }
-        await this.reconcileAfterAuth(cred.user, true);
-      }
-      return true;
-    } catch (err: any) {
-      const code = err?.code || '';
-      if (code === 'auth/email-already-in-use' || code === 'auth/credential-already-in-use') {
-        this.bridge?.notify(
-          isUsername
-            ? `Tên đăng nhập "${cleanIdentifier}" đã có người sử dụng! Hãy chọn tên khác hoặc bấm sang "Đăng nhập" nha.`
-            : 'Gmail này đã được đăng ký trước đó! Hãy chuyển sang mục "Đăng nhập" nha.',
-          'bad',
-        );
-      } else if (code === 'auth/invalid-email') {
-        this.bridge?.notify('Định dạng Gmail hoặc Tên đăng nhập không hợp lệ!', 'bad');
-      } else if (code === 'auth/weak-password') {
-        this.bridge?.notify('Mật khẩu quá yếu, vui lòng nhập ít nhất 6 ký tự nha!', 'bad');
-      } else {
-        this.bridge?.notify(
-          'Không thể tạo tài khoản lúc này, vui lòng kiểm tra lại thông tin rồi thử lại nha!',
-          'bad',
-        );
-      }
-      return false;
-    } finally {
-      this.syncing = false;
-      this.emit();
-    }
+    this.bridge?.notify(
+      'Tính năng tạo tài khoản bằng Gmail / Tên đăng nhập đã tạm đóng. Vui lòng chọn "Đăng nhập bằng Google" nha!',
+      'bad',
+    );
+    return false;
   }
 
   async resetAccountPassword(identifier: string): Promise<boolean> {

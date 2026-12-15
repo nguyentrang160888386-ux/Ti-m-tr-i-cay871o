@@ -23,8 +23,6 @@ const ALLOWED_ORIGINS = [
   // Bản xem trước AI Studio (xóa 2 dòng dưới nếu bạn không cần test trực tiếp trên AI Studio)
   'https://ais-dev-eqt2khplc54jaxbwlnn5zl-571707160487.asia-southeast1.run.app',
   'https://ais-pre-eqt2khplc54jaxbwlnn5zl-571707160487.asia-southeast1.run.app',
-  'http://localhost:3000',
-  'http://127.0.0.1:3000',
 ];
 
 const PAGES_PREVIEW_ORIGIN_RE = /^https:\/\/[a-z0-9-]+\.tiemtraicaysaigon\.pages\.dev$/;
