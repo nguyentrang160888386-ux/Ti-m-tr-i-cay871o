@@ -329,6 +329,37 @@ test('evaluateGuildBuffEligibility grants grace period in week 1 and strictly en
     }).ok,
     true,
   );
+  // Leave/rejoin in the same week with fresh joinedAt still stays blocked when buffBlockedWeekKey matches current week
+  const rejoinSameWeek = evaluateGuildBuffEligibility({
+    joinedAt: curWeekStart + 3600_000,
+    buffBlockedWeekKey: getVnWeekKey(now),
+    prevWeekPts: 0,
+    currentWeekPts: 0,
+    nowMs: now,
+  });
+  assert.equal(rejoinSameWeek.ok, false);
+  assert.equal(rejoinSameWeek.reason, 'prev_week_pts');
+  // Leave Sunday night & rejoin next week with fresh joinedAt still stays blocked via preserved buffJoinedAt
+  const sundayDodge = evaluateGuildBuffEligibility({
+    joinedAt: curWeekStart + 3600_000,
+    buffJoinedAt: prevWeekStart - 3600_000,
+    prevWeekPts: 40,
+    currentWeekPts: 0,
+    nowMs: now,
+  });
+  assert.equal(sundayDodge.ok, false);
+  assert.equal(sundayDodge.reason, 'prev_week_pts');
+  // Preserved buffJoinedAt unlocks normally once prevWeekPts >= 150
+  assert.equal(
+    evaluateGuildBuffEligibility({
+      joinedAt: curWeekStart + 3600_000,
+      buffJoinedAt: prevWeekStart - 3600_000,
+      prevWeekPts: GUILD_MIN_CHEST_PTS,
+      currentWeekPts: 0,
+      nowMs: now,
+    }).ok,
+    true,
+  );
 });
 
 test('generateGuildDailyTasks and computeGuildDailyMetricDeltas produce deterministic tasks and monotonic deltas', () => {

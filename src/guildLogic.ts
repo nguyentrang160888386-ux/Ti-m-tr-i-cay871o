@@ -456,7 +456,7 @@ export const GUILD_PERKS: readonly GuildPerkDef[] = [
   {
     id: 'tax',
     name: 'Kế Toán Hội',
-    shortDesc: 'Giảm trực tiếp thuế thu nhập gộp chung của cả 2 tiệm, áp dụng cho cả tờ khai đang chờ nộp và kỳ thuế mới.',
+    shortDesc: 'Giảm trực tiếp thuế thu nhập gộp chung của cả 2 tiệm khi chốt kỳ thuế mới (không trừ hồi tố tờ khai nợ cũ).',
     group: 'cut',
     cls: 'III',
     icon: 'receipt',
@@ -1170,6 +1170,8 @@ export function computePerkCancelRefund(
  */
 export function evaluateGuildBuffEligibility(params: {
   joinedAt?: number;
+  buffJoinedAt?: number;
+  buffBlockedWeekKey?: string;
   prevWeekPts?: number;
   currentWeekPts?: number;
   nowMs?: number;
@@ -1177,11 +1179,18 @@ export function evaluateGuildBuffEligibility(params: {
 }): { ok: boolean; reason: '' | 'prev_week_pts' } {
   if (params.isAdmin) return { ok: true, reason: '' };
   const nowMs = params.nowMs ?? Date.now();
+  const curWeekKey = getVnWeekKey(nowMs);
+  if (typeof params.buffBlockedWeekKey === 'string' && params.buffBlockedWeekKey === curWeekKey) {
+    return { ok: false, reason: 'prev_week_pts' };
+  }
   const joinedAt = Math.floor(Number(params.joinedAt) || 0);
+  const buffJoinedAt = Math.floor(Number(params.buffJoinedAt) || 0);
+  const effectiveJoinedAt =
+    buffJoinedAt > 0 && (joinedAt <= 0 || buffJoinedAt < joinedAt) ? buffJoinedAt : joinedAt;
   const prevWeekPts = Math.max(0, Math.floor(Number(params.prevWeekPts) || 0));
-  if (joinedAt <= 0) return { ok: true, reason: '' };
+  if (effectiveJoinedAt <= 0) return { ok: true, reason: '' };
   const prevWeekStartMs = getVnWeekStartMs(nowMs - 7 * DAY_MS);
-  if (joinedAt > prevWeekStartMs) return { ok: true, reason: '' };
+  if (effectiveJoinedAt > prevWeekStartMs) return { ok: true, reason: '' };
   if (prevWeekPts >= GUILD_MIN_CHEST_PTS) {
     return { ok: true, reason: '' };
   }

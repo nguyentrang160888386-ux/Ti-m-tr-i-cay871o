@@ -13357,13 +13357,27 @@ function getGuildHighestChestIdxSrv(weekPoints, effSize) {
   return best;
 }
 
-function evaluateGuildBuffEligibilitySrv(joinedAt, prevWeekPts, _currentWeekPts, nowMs, isAdmin) {
+function evaluateGuildBuffEligibilitySrv(
+  joinedAt,
+  prevWeekPts,
+  _currentWeekPts,
+  nowMs,
+  isAdmin,
+  buffBlockedWeekKey = '',
+  buffJoinedAt = 0,
+) {
   if (isAdmin) return { ok: true, reason: '' };
+  const curWeekKey = getGuildVnWeekKey(nowMs);
+  if (typeof buffBlockedWeekKey === 'string' && buffBlockedWeekKey === curWeekKey) {
+    return { ok: false, reason: 'prev_week_pts' };
+  }
   const jAt = Math.floor(Number(joinedAt) || 0);
+  const bAt = Math.floor(Number(buffJoinedAt) || 0);
+  const effectiveJoinedAt = bAt > 0 && (jAt <= 0 || bAt < jAt) ? bAt : jAt;
   const prevPts = Math.max(0, Math.floor(Number(prevWeekPts) || 0));
-  if (jAt <= 0) return { ok: true, reason: '' };
+  if (effectiveJoinedAt <= 0) return { ok: true, reason: '' };
   const prevWeekStartMs = getGuildVnWeekStartMsSrv(nowMs - 7 * 86400000);
-  if (jAt > prevWeekStartMs) return { ok: true, reason: '' };
+  if (effectiveJoinedAt > prevWeekStartMs) return { ok: true, reason: '' };
   if (prevPts >= GUILD_MIN_CHEST_PTS_SRV) {
     return { ok: true, reason: '' };
   }
@@ -13591,6 +13605,22 @@ function normalizePerksJobsSrv(perks) {
 function buildPersistentGuildUserRecordSrv(mem, leaveLockUntil, nowMs, leftFromGid = '') {
   const activeTitle = normalizeRankTitleObjSrv(mem.rankTitle, nowMs);
   const ownedTitles = pruneOwnedRankTitlesSrv(mem.ownedRankTitles, nowMs);
+  const memJoinedAt = Math.max(0, Math.floor(Number(mem.joinedAt) || 0));
+  const memBuffJoinedAt = Math.max(0, Math.floor(Number(mem.buffJoinedAt) || 0));
+  const preservedBuffJoinedAt =
+    memBuffJoinedAt > 0 && (memJoinedAt <= 0 || memBuffJoinedAt < memJoinedAt)
+      ? memBuffJoinedAt
+      : memJoinedAt || nowMs;
+  const curWeekKey = getGuildVnWeekKey(nowMs);
+  const wasBlockedNow = !evaluateGuildBuffEligibilitySrv(
+    memJoinedAt,
+    mem.prevWeekPts,
+    mem.weekPts,
+    nowMs,
+    false,
+    mem.buffBlockedWeekKey,
+    preservedBuffJoinedAt,
+  ).ok;
   return {
     guildId: '',
     publicBadge: null,
@@ -13620,12 +13650,14 @@ function buildPersistentGuildUserRecordSrv(mem, leaveLockUntil, nowMs, leftFromG
     dayTaskBase: mem.dayTaskBase && typeof mem.dayTaskBase === 'object' ? mem.dayTaskBase : null,
     weekKey: typeof mem.weekKey === 'string' ? mem.weekKey : '',
     weekGuildId: isValidGuildIdSrv(mem.weekGuildId) ? mem.weekGuildId : leftFromGid || '',
-    leftWeekKey: typeof mem.weekKey === 'string' ? mem.weekKey : getGuildVnWeekKey(nowMs),
+    leftWeekKey: typeof mem.weekKey === 'string' ? mem.weekKey : curWeekKey,
     weekPts: Math.max(0, Math.floor(Number(mem.weekPts) || 0)),
     weekDonated: Math.max(0, Math.floor(Number(mem.weekDonated) || 0)),
     weekFund: Math.max(0, Math.floor(Number(mem.weekFund) || 0)),
     prevWeekKey: typeof mem.prevWeekKey === 'string' ? mem.prevWeekKey : '',
     prevWeekPts: Math.max(0, Math.floor(Number(mem.prevWeekPts) || 0)),
+    buffJoinedAt: preservedBuffJoinedAt,
+    buffBlockedWeekKey: wasBlockedNow ? curWeekKey : '',
     shopBuysWeekKey: typeof mem.shopBuysWeekKey === 'string' ? mem.shopBuysWeekKey : '',
     shopBuys: mem.shopBuys && typeof mem.shopBuys === 'object' ? mem.shopBuys : {},
     lastLeftAt: nowMs,
@@ -13901,13 +13933,34 @@ function normalizeMemberRecordSrv(uid, raw, nowMs, currentGid = '') {
   );
   const activeRankTitle = normalizeRankTitleObjSrv(raw.rankTitle, nowMs);
   const ownedRankTitles = pruneOwnedRankTitlesSrv(raw.ownedRankTitles, nowMs);
+  const joinedAtVal = Math.max(0, Math.floor(Number(raw.joinedAt) || nowMs));
+  const rawBuffJoinedAt = Math.max(0, Math.floor(Number(raw.buffJoinedAt) || 0));
+  const lastLeftAtVal = Math.max(0, Math.floor(Number(raw.lastLeftAt) || 0));
+  const isReturningFromRecentGuild = lastLeftAtVal > 0 && nowMs - lastLeftAtVal < 30 * 86400000;
+  // Giữ mốc buffJoinedAt chống lách phạt 150 điểm bằng cách thoát rồi vào lại Hội;
+  // chỉ cho ân hạn nếu người chơi thật sự đạt >=150 điểm tuần trước và đổi sang Hội khác giữa tuần (bị weekPtsLocked).
+  let buffJoinedAt = joinedAtVal;
+  if (rawBuffJoinedAt > 0 && rawBuffJoinedAt < joinedAtVal) {
+    if (lastLeftAtVal > 0) {
+      if (isReturningFromRecentGuild) {
+        const honestMidWeekSwitch = weekPtsLocked && prevWeekPts >= GUILD_MIN_CHEST_PTS_SRV;
+        buffJoinedAt = honestMidWeekSwitch ? joinedAtVal : rawBuffJoinedAt;
+      }
+    } else {
+      buffJoinedAt = rawBuffJoinedAt;
+    }
+  }
+  const buffBlockedWeekKey =
+    typeof raw.buffBlockedWeekKey === 'string' && raw.buffBlockedWeekKey === weekKey ? weekKey : '';
 
   return {
     uid: String(uid),
     shop: String(raw.shop || 'Tiệm Trái Cây').slice(0, 40),
     level: Math.max(1, Math.floor(Number(raw.level) || 1)),
     role: raw.role === 'leader' || raw.role === 'vice' ? raw.role : 'member',
-    joinedAt: Math.max(0, Math.floor(Number(raw.joinedAt) || nowMs)),
+    joinedAt: joinedAtVal,
+    buffJoinedAt,
+    buffBlockedWeekKey,
     seenAt: Math.max(0, Math.floor(Number(raw.seenAt) || nowMs)),
     dayKey,
     dayGameDays: sameDay ? Math.max(0, Math.floor(Number(raw.dayGameDays) || 0)) : 0,
@@ -14073,8 +14126,10 @@ async function ensureGuildRolloverAndJobsServer(env, gid, meta, week, perks, mem
           owned[perkId] = { tier: nextTier, on: false };
         } else {
           const activePassiveCount = Object.entries(owned).filter(([k, x]) => !GUILD_PERKS_SRV[k]?.cmd && x && x.on).length;
-          const autoOn = Boolean(prevEntry.on) || activePassiveCount < levelDef.perkSlots;
-          owned[perkId] = { tier: nextTier, on: autoOn, slotAt: autoOn ? 0 : Number(prevEntry.slotAt) || 0 };
+          const prevSlotAt = Math.floor(Number(prevEntry.slotAt) || 0);
+          const onSlotCooldown = !prevEntry.on && prevSlotAt > 0 && nowMs < prevSlotAt + GUILD_SLOT_COOLDOWN_MS_SRV;
+          const autoOn = Boolean(prevEntry.on) || (!onSlotCooldown && activePassiveCount < levelDef.perkSlots);
+          owned[perkId] = { tier: nextTier, on: autoOn, slotAt: autoOn ? 0 : prevSlotAt };
         }
         clearedPerkIds.push(perkId);
         runBg(
@@ -14942,7 +14997,15 @@ async function handleGuildState(request, env, user, ctx) {
   }
 
   const buffElig = mine
-    ? evaluateGuildBuffEligibilitySrv(mine.joinedAt, mine.prevWeekPts, mine.weekPts, nowMs, user.isAdmin)
+    ? evaluateGuildBuffEligibilitySrv(
+        mine.joinedAt,
+        mine.prevWeekPts,
+        mine.weekPts,
+        nowMs,
+        user.isAdmin,
+        mine.buffBlockedWeekKey,
+        mine.buffJoinedAt,
+      )
     : { ok: true, reason: '' };
 
   // Tính danh sách từng rương tuần trước đủ điều kiện nhận (yêu cầu >= 150 điểm & ở lại hội qua 00:00 Thứ Hai)
@@ -17112,8 +17175,10 @@ async function handleGuildPerkStart(request, env, user, ctx) {
         owned[donePerkId] = { tier: nextTier, on: false };
       } else {
         const activePassiveCount = Object.entries(owned).filter(([k, x]) => !GUILD_PERKS_SRV[k]?.cmd && x && x.on).length;
-        const autoOn = Boolean(prevEntry.on) || activePassiveCount < guildLvInfo.perkSlots;
-        owned[donePerkId] = { tier: nextTier, on: autoOn, slotAt: autoOn ? 0 : Number(prevEntry.slotAt) || 0 };
+        const prevSlotAt = Math.floor(Number(prevEntry.slotAt) || 0);
+        const onSlotCooldown = !prevEntry.on && prevSlotAt > 0 && nowMs < prevSlotAt + GUILD_SLOT_COOLDOWN_MS_SRV;
+        const autoOn = Boolean(prevEntry.on) || (!onSlotCooldown && activePassiveCount < guildLvInfo.perkSlots);
+        owned[donePerkId] = { tier: nextTier, on: autoOn, slotAt: autoOn ? 0 : prevSlotAt };
       }
       completedNews.push({ name: doneDef.name, tier: nextTier });
     }

@@ -156,43 +156,20 @@ export function resolveDeclarationTaxDiscount(
     };
   }
 
-  const livePct = clamp(Number(liveTaxCutPct) || 0, 0, GUILD_TAX_CUT_CAP_PCT);
+  // Chặn lạm dụng "ôm nợ thuế rồi nhảy hội có Kế Toán Bậc 10 để giảm thuế cũ":
+  // Kế Toán Hội chỉ áp dụng khi chốt kỳ thuế (đã khóa guildTaxCutPct trên tờ khai),
+  // không trừ hồi tố vào các tờ khai cũ chưa nộp.
   const rawTaxTotal = Math.max(
     0,
     Math.round(Number.isFinite(decl?.rawTaxTotal) ? Number(decl?.rawTaxTotal) : sumTax)
   );
-
-  if (!pendingUnpaid || livePct <= 0 || rawTaxTotal <= 0) {
-    return {
-      effectiveDue: rawDue,
-      rawDue,
-      rawTaxTotal,
-      guildTaxCutPct: 0,
-      guildTaxCutAmount: 0,
-      guildTaxLiveCut: false,
-      pendingUnpaid,
-    };
-  }
-
-  const rebateCut = Math.max(
-    0,
-    Math.round(Number.isFinite(decl?.rebateCut) ? Number(decl?.rebateCut) : 0)
-  );
-  const discountBase = Math.max(0, rawTaxTotal - rebateCut);
-  const desiredCut = Math.max(
-    0,
-    discountBase - Math.round(discountBase * (1 - livePct / 100))
-  );
-  const cut = Math.min(rawDue, desiredCut);
-  const effectiveDue = Math.max(0, rawDue - cut);
-
   return {
-    effectiveDue,
+    effectiveDue: rawDue,
     rawDue,
     rawTaxTotal,
-    guildTaxCutPct: cut > 0 ? livePct : 0,
-    guildTaxCutAmount: cut,
-    guildTaxLiveCut: cut > 0,
+    guildTaxCutPct: 0,
+    guildTaxCutAmount: 0,
+    guildTaxLiveCut: false,
     pendingUnpaid,
   };
 }

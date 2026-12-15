@@ -62,32 +62,32 @@ test('computeGuildTaxPeriodCut calculates gross, cut, and discounted total consi
   });
 });
 
-test('resolveDeclarationTaxDiscount discounts legacy unpaid open/late declarations dynamically', () => {
+test('resolveDeclarationTaxDiscount blocks retroactive guild discount on old unpaid open/late declarations', () => {
   const openDecl = {
     status: 'open',
     due: 800_000,
     tax: { hang_hoa: 300_000, an_uong: 700_000 },
   };
-  const res = resolveDeclarationTaxDiscount(openDecl, 20);
+  const res = resolveDeclarationTaxDiscount(openDecl, 40);
   assert.deepEqual(res, {
-    effectiveDue: 600_000,
+    effectiveDue: 800_000,
     rawDue: 800_000,
     rawTaxTotal: 1_000_000,
-    guildTaxCutPct: 20,
-    guildTaxCutAmount: 200_000,
-    guildTaxLiveCut: true,
+    guildTaxCutPct: 0,
+    guildTaxCutAmount: 0,
+    guildTaxLiveCut: false,
     pendingUnpaid: true,
   });
 
-  // Late declaration also gets live discount
+  // Late declaration also cannot receive retroactive discount
   const lateDecl = { ...openDecl, status: 'late' };
-  const lateRes = resolveDeclarationTaxDiscount(lateDecl, 16);
-  assert.equal(lateRes.effectiveDue, 640_000);
-  assert.equal(lateRes.guildTaxCutAmount, 160_000);
-  assert.equal(lateRes.guildTaxLiveCut, true);
+  const lateRes = resolveDeclarationTaxDiscount(lateDecl, 40);
+  assert.equal(lateRes.effectiveDue, 800_000);
+  assert.equal(lateRes.guildTaxCutAmount, 0);
+  assert.equal(lateRes.guildTaxLiveCut, false);
 });
 
-test('resolveDeclarationTaxDiscount never double-discounts a declaration closed with Kế Toán Hội', () => {
+test('resolveDeclarationTaxDiscount preserves locked period-close discount and never double-discounts', () => {
   const lockedDecl = {
     status: 'open',
     due: 700_000,
@@ -108,19 +108,19 @@ test('resolveDeclarationTaxDiscount never double-discounts a declaration closed 
   });
 });
 
-test('resolveDeclarationTaxDiscount respects withheld/rebate and keeps pendingUnpaid=true if due drops to 0', () => {
+test('resolveDeclarationTaxDiscount keeps pendingUnpaid accurate when due > 0 without retroactive cut', () => {
   const heavyWithheldDecl = {
     status: 'open',
     due: 50_000, // after 950k withheld
     tax: { hang_hoa: 400_000, an_uong: 600_000 },
   };
   const res = resolveDeclarationTaxDiscount(heavyWithheldDecl, 20);
-  assert.equal(res.effectiveDue, 0);
-  assert.equal(res.guildTaxCutAmount, 50_000);
-  assert.equal(res.guildTaxLiveCut, true);
+  assert.equal(res.effectiveDue, 50_000);
+  assert.equal(res.guildTaxCutAmount, 0);
+  assert.equal(res.guildTaxLiveCut, false);
   assert.equal(res.pendingUnpaid, true);
 
-  // Rebate cut reduces discount base first
+  // Rebate cut declaration without locked guild cut keeps its existing due
   const rebateDecl = {
     status: 'open',
     due: 600_000,
@@ -128,9 +128,8 @@ test('resolveDeclarationTaxDiscount respects withheld/rebate and keeps pendingUn
     tax: { hang_hoa: 400_000, an_uong: 600_000 },
   };
   const rebateRes = resolveDeclarationTaxDiscount(rebateDecl, 20);
-  // Base = 1,000,000 - 400,000 = 600,000 -> 20% cut = 120,000 -> effectiveDue = 480,000
-  assert.equal(rebateRes.guildTaxCutAmount, 120_000);
-  assert.equal(rebateRes.effectiveDue, 480_000);
+  assert.equal(rebateRes.guildTaxCutAmount, 0);
+  assert.equal(rebateRes.effectiveDue, 600_000);
 });
 
 test('resolveDeclarationTaxDiscount does not modify paid or nothing declarations', () => {

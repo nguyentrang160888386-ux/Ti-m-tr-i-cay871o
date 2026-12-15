@@ -320,9 +320,9 @@ const PERK_I18N: Record<
     name: ['Kế Toán Hội', 'Guild Accountant', 'Akuntan Grup'],
     unit: ['% thuế', '% tax', '% pajak'],
     desc: [
-      'Giảm trực tiếp thuế thu nhập gộp chung của cả 2 tiệm, áp dụng cho cả tờ khai đang chờ nộp và kỳ thuế mới.',
-      'Directly reduces shared income tax across both shops, applying to both pending unpaid returns and new tax periods.',
-      'Mengurangi langsung pajak penghasilan gabungan kedua toko, berlaku untuk tagihan tertunda maupun periode baru.',
+      'Giảm trực tiếp thuế thu nhập gộp chung của cả 2 tiệm khi chốt kỳ thuế mới (không trừ hồi tố tờ khai nợ cũ).',
+      'Directly reduces shared income tax across both shops when each new tax period closes (does not apply retroactively to old unpaid returns).',
+      'Mengurangi langsung pajak penghasilan gabungan kedua toko saat periode pajak baru ditutup (tidak berlaku surut untuk tagihan lama).',
     ],
   },
   customers: {
@@ -599,13 +599,55 @@ const RARITY_META: Record<'rare' | 'epic' | 'legend', [[string, string, string],
 let modalState: GuildModalState = { open: false, tab: 'week' };
 const modalSubs = new Set<(st: GuildModalState) => void>();
 
+const GUILD_BUFF_MAX_STALE_MS = 15 * 60 * 1000; // Hết hạn buff nếu quá 15 phút không đồng bộ được máy chủ
 let activeUid = '';
 let cachedSnap: GuildStateResponse | null = null;
 let cachedAt = 0;
+let verifiedBuffSnap: GuildStateResponse | null = null;
+let verifiedBuffUid = '';
+let verifiedBuffAt = 0;
+const serverSnapSubs = new Set<(uid: string, snap: GuildStateResponse | null) => void>();
 let serverClockOffsetMs = 0;
 let latestNotifyFn: ((msg: string, kind?: string, ms?: number) => void) | null = null;
 const hydratedUids = new Set<string>();
 const hydratingUids = new Set<string>();
+
+function subscribeServerSnap(fn: (uid: string, snap: GuildStateResponse | null) => void): () => void {
+  serverSnapSubs.add(fn);
+  return () => {
+    serverSnapSubs.delete(fn);
+  };
+}
+
+function setServerVerifiedSnap(uid: string, data: GuildStateResponse | null): void {
+  const clean = String(uid || '').trim();
+  if (!clean || !data || !data.ok) {
+    verifiedBuffSnap = null;
+    verifiedBuffUid = clean;
+    verifiedBuffAt = 0;
+    return;
+  }
+  verifiedBuffUid = clean;
+  verifiedBuffAt = Date.now();
+  verifiedBuffSnap = data.exists && data.mine && data.perks ? data : null;
+  for (const fn of serverSnapSubs) {
+    try {
+      fn(clean, data);
+    } catch {}
+  }
+}
+
+function getValidVerifiedBuffSnap(uid: string): GuildStateResponse | null {
+  const clean = String(uid || '').trim();
+  if (!clean || verifiedBuffUid !== clean || !verifiedBuffSnap) return null;
+  if (verifiedBuffAt <= 0 || Date.now() - verifiedBuffAt > GUILD_BUFF_MAX_STALE_MS) {
+    return null;
+  }
+  if (!verifiedBuffSnap.exists || !verifiedBuffSnap.mine || !verifiedBuffSnap.perks) {
+    return null;
+  }
+  return verifiedBuffSnap;
+}
 
 function syncServerClock(serverTime?: number): void {
   const st = Number(serverTime) || 0;
@@ -746,9 +788,8 @@ export async function hydrateGuildStateOnce(uid: string): Promise<void> {
   if (typeof localStorage !== 'undefined') {
     try {
       if (localStorage.getItem(SNAP_KEY_PREFIX + clean)) {
-        hydratedUids.add(clean);
+        // Chỉ nạp cache cho giao diện chờ tải; KHÔNG kích hoạt buff từ localStorage
         loadCachedSnapForUid(clean);
-        return;
       }
     } catch {}
   }
@@ -764,6 +805,7 @@ export async function hydrateGuildStateOnce(uid: string): Promise<void> {
       syncServerClock(res.serverTime);
       if (ackIds.length > 0) clearAckedGrantIds(clean, ackIds);
       saveCachedSnap(clean, res);
+      setServerVerifiedSnap(clean, res);
       applyRecoveredGrants(clean, res.unclaimedGrants);
     }
   } catch {
@@ -842,6 +884,11 @@ function loadCachedSnapForUid(uid: string): void {
   activeUid = clean;
   cachedSnap = null;
   cachedAt = 0;
+  if (verifiedBuffUid !== clean) {
+    verifiedBuffSnap = null;
+    verifiedBuffUid = clean;
+    verifiedBuffAt = 0;
+  }
   if (!clean || typeof localStorage === 'undefined') return;
   try {
     const raw = localStorage.getItem(SNAP_KEY_PREFIX + clean);
@@ -911,14 +958,14 @@ export function isGuildMember(): boolean {
 export function getGuildActiveBuffs(): GuildActiveBuffs {
   const uid = getCurrentCloudUid();
   if (!uid) return EMPTY_GUILD_BUFFS;
-  loadCachedSnapForUid(uid);
-  if (!cachedSnap?.exists || !cachedSnap?.mine || !cachedSnap?.perks) {
+  const verified = getValidVerifiedBuffSnap(uid);
+  if (!verified || !verified.mine || !verified.perks) {
     return EMPTY_GUILD_BUFFS;
   }
-  const guildLevel = computeGuildLevelFromXp(cachedSnap.guild?.xp || 0).level;
-  const buffsEligible = cachedSnap.mine.buffEligible !== false;
-  const buffBlockReason = cachedSnap.mine.buffBlockReason || '';
-  return computeGuildActiveBuffs(cachedSnap.perks.owned, cachedSnap.perks.gold, serverNow(), {
+  const guildLevel = computeGuildLevelFromXp(verified.guild?.xp || 0).level;
+  const buffsEligible = verified.mine.buffEligible !== false;
+  const buffBlockReason = verified.mine.buffBlockReason || '';
+  return computeGuildActiveBuffs(verified.perks.owned, verified.perks.gold, serverNow(), {
     guildLevel,
     buffsEligible,
     buffBlockReason,
@@ -934,20 +981,20 @@ export function getGuildActiveBuffDetails(): {
 } | null {
   const uid = getCurrentCloudUid();
   if (!uid) return null;
-  loadCachedSnapForUid(uid);
-  if (!cachedSnap?.exists || !cachedSnap?.mine || !cachedSnap?.perks) {
+  const verified = getValidVerifiedBuffSnap(uid);
+  if (!verified || !verified.mine || !verified.perks) {
     return null;
   }
   const nowMs = serverNow();
-  const guildLevel = computeGuildLevelFromXp(cachedSnap.guild?.xp || 0).level;
-  const buffsEligible = cachedSnap.mine.buffEligible !== false;
-  const buffBlockReason = cachedSnap.mine.buffBlockReason || '';
-  const buffs = computeGuildActiveBuffs(cachedSnap.perks.owned, cachedSnap.perks.gold, nowMs, {
+  const guildLevel = computeGuildLevelFromXp(verified.guild?.xp || 0).level;
+  const buffsEligible = verified.mine.buffEligible !== false;
+  const buffBlockReason = verified.mine.buffBlockReason || '';
+  const buffs = computeGuildActiveBuffs(verified.perks.owned, verified.perks.gold, nowMs, {
     guildLevel,
     buffsEligible,
     buffBlockReason,
   });
-  const owned = cachedSnap.perks.owned && typeof cachedSnap.perks.owned === 'object' ? cachedSnap.perks.owned : {};
+  const owned = verified.perks.owned && typeof verified.perks.owned === 'object' ? verified.perks.owned : {};
   const activePerks: Array<{ id: GuildPerkId; tier: number }> = [];
   for (const def of GUILD_PERKS) {
     if (def.cmd) continue;
@@ -958,8 +1005,8 @@ export function getGuildActiveBuffDetails(): {
     }
   }
   const goldEndAt =
-    buffs.goldHourActive && cachedSnap.perks.gold?.endAt
-      ? Number(cachedSnap.perks.gold.endAt) || 0
+    buffs.goldHourActive && verified.perks.gold?.endAt
+      ? Number(verified.perks.gold.endAt) || 0
       : 0;
   return { buffs, activePerks, goldEndAt, goldTier: buffs.goldHourTier || 1, guildLevel };
 }
@@ -1623,11 +1670,19 @@ export function renderGuildModal(rt: GuildUIRuntime) {
   qf(() => {
     introAutoShownRef.current = false;
     if (!uid) {
+      verifiedBuffSnap = null;
+      verifiedBuffUid = '';
+      verifiedBuffAt = 0;
       setData(null);
       return;
     }
     loadCachedSnapForUid(uid);
     setData(cachedSnap);
+    return subscribeServerSnap((snapUid, snap) => {
+      if (snapUid === uid && snap) {
+        setData(snap);
+      }
+    });
   }, [uid]);
 
   qf(() => {
@@ -1666,6 +1721,7 @@ export function renderGuildModal(rt: GuildUIRuntime) {
       if (ackIds.length > 0) clearAckedGrantIds(uid, ackIds);
       applyRecoveredGrants(uid, res.unclaimedGrants, lang);
       saveCachedSnap(uid, res);
+      setServerVerifiedSnap(uid, res);
       setData(res);
       if (res.guild) {
         setRenameForm({
@@ -1807,12 +1863,13 @@ export function renderGuildModal(rt: GuildUIRuntime) {
   qf(() => {
     if (mState.open || !uid || !data?.exists || !data?.mine) return;
     let bootTimer: any = null;
-    if (Date.now() - cachedAt > GUILD_BUFF_SYNC_MS) {
+    const needsVerify = verifiedBuffUid !== uid || !verifiedBuffSnap || verifiedBuffAt <= 0;
+    if (needsVerify || Date.now() - verifiedBuffAt > GUILD_BUFF_SYNC_MS) {
       bootTimer = setTimeout(() => {
         if (typeof document === 'undefined' || !document.hidden) {
           fetchState({ fresh: false, silent: true });
         }
-      }, 8000);
+      }, needsVerify ? 2500 : 8000);
     }
     const timer = setInterval(() => {
       if (typeof document !== 'undefined' && document.hidden) return;
