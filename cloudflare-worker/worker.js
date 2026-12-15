@@ -6,9 +6,18 @@
 // Secret bắt buộc trên Cloudflare: FIREBASE_SA_JSON (Service Account JSON)
 // Secret bắt buộc cho Trang Admin (2FA): ADMIN_PIN (Mã PIN bí mật xác minh 2 bước)
 // Secret Discord Webhooks (tùy chọn từng kênh):
-//   - FEEDBACK_DISCORD_WEBHOOK  : Kênh nhận Báo lỗi / Góp ý (hỗ trợ tối đa 4 ảnh)
-//   - ANTIHACK_DISCORD_WEBHOOK  : Kênh nhận Cảnh báo Anti-Hack / Bất thường tức thì
-//   - ADMIN_LOG_DISCORD_WEBHOOK : Kênh nhận Nhật ký thao tác Admin (2FA, thu hồi, khóa/mở, bảo trì...)
+//   - FEEDBACK_DISCORD_WEBHOOK    : Kênh nhận Báo lỗi / Góp ý (hỗ trợ tối đa 4 ảnh)
+//   - ANTIHACK_DISCORD_WEBHOOK    : Kênh nhận Cảnh báo Anti-Hack / Bất thường & Tố cáo BXH
+//   - ERROR_LOG_DISCORD_WEBHOOK   : Kênh nhận Log lỗi tự động từ máy người chơi (crash/render/runtime)
+//   - GUILD_RECAP_DISCORD_WEBHOOK : Kênh nhận Tổng kết BXH Hội cuối tuần (tự động chốt 1 lần/tuần)
+//   - ADMIN_LOG_DISCORD_WEBHOOK   : Kênh nhận Nhật ký thao tác Admin (2FA, thu hồi, khóa/mở, bảo trì...)
+// Secret Discord Bot Lệnh Quản Trị (tùy chọn — dùng /soi, /ban, /unban, /an-bxh trên Discord):
+//   - DISCORD_PUBLIC_KEY          : Public Key (64 ký tự hex) trong Discord Developer Portal
+//   - DISCORD_ADMIN_USER_ID       : ID tài khoản Discord của Admin (bắt buộc để khóa quyền gọi lệnh)
+//   - DISCORD_APP_ID              : Application ID của Discord Bot (dùng đồng bộ lệnh & đối chiếu)
+//   - DISCORD_BOT_TOKEN           : Bot Token (chỉ dùng khi bấm Đồng bộ Lệnh Discord từ trang Admin)
+//   - DISCORD_ADMIN_GUILD_ID      : (Tùy chọn) Chỉ cho phép chạy lệnh trong đúng Server Discord này
+//   - DISCORD_ADMIN_CHANNEL_ID    : (Tùy chọn) Chỉ cho phép chạy lệnh trong đúng Kênh Discord này
 // Secret tùy chọn: ADMIN_SESSION_SECRET (khóa ký phiên Admin), ADMIN_UID, ADMIN_EMAIL, CREATOR_CODE
 // ============================================================================
 
@@ -1453,6 +1462,8 @@ const ALLOWED_CLIENT_SIGNAL_KINDS = new Set([
   'SPEEDHACK',
   'LOCAL_SAVE_TAMPER',
   'LOCAL_DOWNGRADE_TAMPER',
+  'CLIENT_AUTO_SUSPICION',
+  'PLAYER_REPORT',
 ]);
 
 function buildSecReportHex(payloadObj) {
@@ -1486,25 +1497,21 @@ async function writeServerSecurityReport(
         if (exp <= now) _secReportDedup.delete(k);
       }
     }
-    const dedupKey = `${cleanUid}:${String(tag || 'ANOMALY').slice(0, 32)}`;
+    const cleanTag = String(tag || 'ANOMALY').trim().slice(0, 36) || 'ANOMALY';
+    const dedupKey = `${cleanUid}:${cleanTag.slice(0, 32)}`;
     const prevExp = _secReportDedup.get(dedupKey) || 0;
     if (prevExp > now) return false;
     _secReportDedup.set(dedupKey, now + SEC_REPORT_COOLDOWN_MS);
 
     const payload = {
-      t: 'S',
-      u: cleanUid.slice(0, 40),
-      s: String(shopName || 'Tiệm Trái Cây').trim().slice(0, 28) || 'Tiệm Trái Cây',
-      rs: String(reporterShop || 'Worker Anti-Cheat').trim().slice(0, 24),
+      s: String(shopName || 'Tiệm Trái Cây').trim().slice(0, 36) || 'Tiệm Trái Cây',
+      rs: String(reporterShop || 'Worker Anti-Cheat').trim().slice(0, 48),
       m: Number.isFinite(Number(money)) ? Math.round(Number(money)) : 0,
       d: Number.isFinite(Number(day)) ? Math.max(1, Math.floor(Number(day))) : 1,
       l: Number.isFinite(Number(level)) ? Math.max(1, Math.floor(Number(level))) : 1,
-      r: String(reason || 'Phát hiện bất thường').trim().slice(0, 180),
+      r: String(reason || 'Phát hiện bất thường').trim().slice(0, 220),
     };
-    const hex = buildSecReportHex(payload);
-    if (!hex) return false;
-    const key = `SEC_REP_${now}-${hex}`;
-    await rtdbPut(env, `refCodes/${key}`, cleanUid);
+    // Đã tắt ghi refCodes/SEC_REP_* vào Firebase RTDB để giảm băng thông & tài nguyên — chỉ đẩy thẳng sang Discord
     await sendAntiHackDiscordAlertSrv(env, {
       uid: cleanUid,
       shopName: payload.s,
@@ -1513,7 +1520,7 @@ async function writeServerSecurityReport(
       level: payload.l,
       reason: payload.r,
       reporterShop: payload.rs,
-      tag: String(tag || 'ANOMALY').slice(0, 36),
+      tag: cleanTag,
       nowMs: now,
     }).catch(() => null);
     return true;
@@ -1621,25 +1628,57 @@ function evaluateServerLbAnomaly(rawMoney, rawDay, rawLevel, existing, fingerpri
 }
 
 async function handleSecurityReport(request, env, user, ctx) {
-  if (user.isAdmin) {
-    return jsonResp(request, { ok: true, recorded: false });
-  }
   const body = await request.json().catch(() => ({}));
   const kind = String(body.kind || '').trim().toUpperCase();
   if (!ALLOWED_CLIENT_SIGNAL_KINDS.has(kind)) {
     return jsonResp(request, { ok: false, error: 'Loại tín hiệu không hợp lệ.' }, 400);
   }
-  const detail = String(body.detail || '').trim().slice(0, 150);
+  if (user.isAdmin && kind !== 'PLAYER_REPORT') {
+    return jsonResp(request, { ok: true, recorded: false });
+  }
+  const detail = String(body.detail || '').trim().slice(0, 180);
+  const money = Number.isFinite(Number(body.money)) ? Math.round(Number(body.money)) : 0;
+  const day = Number.isFinite(Number(body.day)) ? Math.max(1, Math.floor(Number(body.day))) : 1;
+  const level = Number.isFinite(Number(body.level)) ? Math.max(1, Math.floor(Number(body.level))) : 1;
+
+  if (kind === 'PLAYER_REPORT') {
+    const targetUid = String(body.targetUid || '').trim();
+    if (!/^[a-zA-Z0-9_-]{4,64}$/.test(targetUid)) {
+      return jsonResp(request, { ok: false, error: 'UID tài khoản bị báo cáo không hợp lệ.' }, 400);
+    }
+    if (targetUid === user.uid) {
+      return jsonResp(request, { ok: false, error: 'Bạn không thể tự báo cáo chính mình.' }, 400);
+    }
+    if (!detail) {
+      return jsonResp(request, { ok: false, error: 'Vui lòng chọn hoặc nhập lý do báo cáo.' }, 400);
+    }
+    const targetShop = String(body.shopName || 'Tiệm Trái Cây').trim().slice(0, 36) || 'Tiệm Trái Cây';
+    const reporterName = String(body.reporterShop || 'Người chơi').trim().slice(0, 28) || 'Người chơi';
+    const reporterTag = `${reporterName} (${String(user.uid || '').slice(0, 12)})`;
+    runBg(
+      ctx,
+      writeServerSecurityReport(env, {
+        uid: targetUid,
+        shopName: targetShop,
+        money,
+        day,
+        level,
+        reason: `[Tố cáo từ BXH] ${detail}`.slice(0, 220),
+        reporterShop: reporterTag,
+        tag: `PLAYER_REPORT:${String(user.uid || '').slice(0, 12)}`,
+      }),
+    );
+    return jsonResp(request, { ok: true, recorded: true });
+  }
+
   const labelMap = {
     SPEEDHACK: '[Tua tốc độ]',
     LOCAL_SAVE_TAMPER: '[Sửa Save máy]',
     LOCAL_DOWNGRADE_TAMPER: '[Dán Save ngoài]',
+    CLIENT_AUTO_SUSPICION: '[Chỉ số bất thường]',
   };
-  const reason = `${labelMap[kind] || '[Bảo mật]'} ${detail || 'Phát hiện sửa dữ liệu trên máy'}`.slice(0, 180);
-  const shopName = String(body.shopName || 'Tiệm Trái Cây').trim().slice(0, 28) || 'Tiệm Trái Cây';
-  const money = Number.isFinite(Number(body.money)) ? Math.round(Number(body.money)) : 0;
-  const day = Number.isFinite(Number(body.day)) ? Math.max(1, Math.floor(Number(body.day))) : 1;
-  const level = Number.isFinite(Number(body.level)) ? Math.max(1, Math.floor(Number(body.level))) : 1;
+  const reason = `${labelMap[kind] || '[Bảo mật]'} ${detail || 'Phát hiện sửa dữ liệu trên máy'}`.slice(0, 220);
+  const shopName = String(body.shopName || 'Tiệm Trái Cây').trim().slice(0, 32) || 'Tiệm Trái Cây';
 
   runBg(
     ctx,
@@ -1650,7 +1689,7 @@ async function handleSecurityReport(request, env, user, ctx) {
       day,
       level,
       reason,
-      reporterShop: 'Client Integrity Guard',
+      reporterShop: kind === 'CLIENT_AUTO_SUSPICION' ? 'Client Auto-Suspicion' : 'Client Integrity Guard',
       tag: kind,
     }),
   );
@@ -5197,28 +5236,26 @@ function computeAdminInspectVerdict({
   };
 }
 
-async function handleAdminPlayerInspect(request, env, user, ctx) {
-  const guard = await requireAdminGuard(request, env, user, { requireStepUpPin: false });
-  if (!guard.ok) return guard.response;
-  const url = new URL(request.url);
-  const rawQuery = url.searchParams.get('q') || url.searchParams.get('uid') || '';
+async function runAdminInspectCore(env, rawQuery, ctx) {
   const resolved = await resolveAdminInspectTarget(env, rawQuery, ctx);
   if (resolved.error) {
-    return jsonResp(request, { ok: false, error: resolved.error }, resolved.status || 400);
+    return { status: resolved.status || 400, body: { ok: false, error: resolved.error } };
   }
   if (Array.isArray(resolved.candidates)) {
-    return jsonResp(request, {
-      ok: true,
-      mode: 'candidates',
-      query: rawQuery.trim(),
-      candidates: resolved.candidates,
-      serverTime: Date.now(),
-    });
+    return {
+      status: 200,
+      body: {
+        ok: true,
+        mode: 'candidates',
+        query: String(rawQuery || '').trim(),
+        candidates: resolved.candidates,
+        serverTime: Date.now(),
+      },
+    };
   }
 
   const targetUid = resolved.targetUid;
   const pre = resolved.prefetched || {};
-  const secRepQuery = 'orderBy=%22%24key%22&startAt=%22SEC_REP_%22&endAt=%22SEC_REP_%EF%A3%BF%22&limitToLast=300';
 
   const [
     accountDoc,
@@ -5231,7 +5268,6 @@ async function handleAdminPlayerInspect(request, env, user, ctx) {
     masoiSeasonRaw,
     isBanned,
     isHiddenFromLb,
-    secRepMap,
   ] = await Promise.all([
     pre.accountDoc !== undefined ? Promise.resolve(pre.accountDoc) : readAccountDocServer(env, targetUid).catch(() => null),
     pre.rtdbReferrals !== undefined ? Promise.resolve(pre.rtdbReferrals) : rtdbGet(env, `referrals/${targetUid}`).catch(() => null),
@@ -5243,7 +5279,6 @@ async function handleAdminPlayerInspect(request, env, user, ctx) {
     rtdbGet(env, `serverEvent/arcade_masoi/seasonRewards/${targetUid}`).catch(() => null),
     checkSecurityModerationFlagFresh(env, 'SEC_BAN_', targetUid),
     checkSecurityModerationFlagFresh(env, 'SEC_HIDE_', targetUid),
-    rtdbGet(env, 'refCodes', secRepQuery).catch(() => null),
   ]);
 
   const lbGlobalEntry = pre.globalByUid?.get(targetUid) || null;
@@ -5251,33 +5286,8 @@ async function handleAdminPlayerInspect(request, env, user, ctx) {
   const lbGlobalRank = pre.lbGlobalRankMap?.get(targetUid) || null;
   const lbDecorRank = pre.lbDecorRankMap?.get(targetUid) || null;
 
+  // Đã chuyển toàn bộ cảnh báo Anti-Hack sang Discord để cắt giảm băng thông đọc refCodes/SEC_REP_* trên RTDB
   const matchingSecurityReports = [];
-  if (secRepMap && typeof secRepMap === 'object') {
-    const sorted = Object.entries(secRepMap).sort((a, b) => b[0].localeCompare(a[0]));
-    for (const [k, v] of sorted) {
-      if (!k.startsWith('SEC_REP_')) continue;
-      const rawHex = k.slice(8);
-      const dash = rawHex.indexOf('-');
-      if (dash <= 0) continue;
-      const ts = parseInt(rawHex.slice(0, dash), 10) || 0;
-      const obj = decodeUtf8HexJson(rawHex.slice(dash + 1));
-      if (!obj || typeof obj !== 'object') continue;
-      if (obj.t === 'B') continue;
-      const repUid = String(obj.u || v || '').trim();
-      if (repUid !== targetUid) continue;
-      matchingSecurityReports.push({
-        id: k,
-        type: obj.t || 'S',
-        reason: String(obj.r || ''),
-        reporterShop: String(obj.rs || ''),
-        shopName: String(obj.s || ''),
-        money: Number(obj.m) || 0,
-        day: Number(obj.d) || 1,
-        level: Number(obj.l) || 1,
-        createdAt: ts,
-      });
-    }
-  }
 
   const rtdbCloudBackup =
     rtdbReferrals?.cloudSave && typeof rtdbReferrals.cloudSave === 'object' ? rtdbReferrals.cloudSave : null;
@@ -5309,11 +5319,10 @@ async function handleAdminPlayerInspect(request, env, user, ctx) {
   );
 
   if (!hasAnyData) {
-    return jsonResp(
-      request,
-      { ok: false, error: `Không tìm thấy dữ liệu nào trên Firestore hoặc RTDB cho UID "${targetUid}".` },
-      404,
-    );
+    return {
+      status: 404,
+      body: { ok: false, error: `Không tìm thấy dữ liệu nào trên Firestore hoặc RTDB cho UID "${targetUid}".` },
+    };
   }
 
   const safeState = decodedSave && typeof decodedSave === 'object' ? decodedSave : {};
@@ -6099,34 +6108,46 @@ async function handleAdminPlayerInspect(request, env, user, ctx) {
     securityReports: matchingSecurityReports,
   };
 
-  return jsonResp(request, {
-    ok: true,
-    mode: 'detail',
-    targetUid,
-    summary,
-    rawDocs: {
-      firestoreAccount: firestoreAccountMeta,
-      rtdbAccountBackup: rtdbCloudBackup,
-      decodedSave,
-      rtdbReferrals,
-      rtdbTemple,
-      rtdbVisitMeta,
-      rtdbGames: {
-        raceStreak: raceStreakRaw,
-        caro: caroRaw,
-        masoi: masoiRaw,
-        masoiSeasonRewards: masoiSeasonRaw,
+  return {
+    status: 200,
+    body: {
+      ok: true,
+      mode: 'detail',
+      targetUid,
+      summary,
+      rawDocs: {
+        firestoreAccount: firestoreAccountMeta,
+        rtdbAccountBackup: rtdbCloudBackup,
+        decodedSave,
+        rtdbReferrals,
+        rtdbTemple,
+        rtdbVisitMeta,
+        rtdbGames: {
+          raceStreak: raceStreakRaw,
+          caro: caroRaw,
+          masoi: masoiRaw,
+          masoiSeasonRewards: masoiSeasonRaw,
+        },
+        leaderboards: {
+          globalRank: lbGlobalRank,
+          globalEntry: lbGlobalEntry,
+          decorRank: lbDecorRank,
+          decorEntry: lbDecorEntry,
+        },
+        securityReports: matchingSecurityReports,
       },
-      leaderboards: {
-        globalRank: lbGlobalRank,
-        globalEntry: lbGlobalEntry,
-        decorRank: lbDecorRank,
-        decorEntry: lbDecorEntry,
-      },
-      securityReports: matchingSecurityReports,
+      serverTime: Date.now(),
     },
-    serverTime: Date.now(),
-  });
+  };
+}
+
+async function handleAdminPlayerInspect(request, env, user, ctx) {
+  const guard = await requireAdminGuard(request, env, user, { requireStepUpPin: false });
+  if (!guard.ok) return guard.response;
+  const url = new URL(request.url);
+  const rawQuery = url.searchParams.get('q') || url.searchParams.get('uid') || '';
+  const result = await runAdminInspectCore(env, rawQuery, ctx);
+  return jsonResp(request, result.body, result.status || 200);
 }
 
 // ============================================================================
@@ -13316,6 +13337,14 @@ async function finalizeGuildWeeklyRankingsServer(env, nowMs = Date.now(), ctx = 
   if (rows.length > 0 && ctx) {
     runBg(ctx, invalidateGuildDirectoryCache(ctx));
   }
+  // Gửi Tổng kết BXH Hội cuối tuần sang Discord ĐÚNG 1 LẦN DUY NHẤT khi CAS chốt sổ thành công
+  if (cas.committed && Array.isArray(finalData?.rows) && finalData.rows.length > 0) {
+    if (ctx) {
+      runBg(ctx, sendGuildWeeklyRecapDiscordSrv(env, finalData));
+    } else {
+      await sendGuildWeeklyRecapDiscordSrv(env, finalData).catch(() => null);
+    }
+  }
   return finalData;
 }
 
@@ -18658,6 +18687,876 @@ async function handleFeedbackSubmit(request, env) {
   return jsonResp(request, { ok: true, ticketId, attachments: verifiedFiles.length, serverTime: nowMs });
 }
 
+const _clientErrDedup = new Map();
+const CLIENT_ERR_DEDUP_WINDOW_MS = 10 * 60 * 1000;
+
+function sanitizeClientErrorTextSrv(raw, maxLen = 300) {
+  const cleaned = String(raw || '')
+    .replace(/Bearer\s+[A-Za-z0-9._-]+/gi, 'Bearer [REDACTED]')
+    .replace(/([?&](?:auth|token|key|apiKey|secret|sig)=)[^&\s]+/gi, '$1[REDACTED]')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return clampDiscordFieldSrv(cleaned, maxLen);
+}
+
+async function sendClientErrorDiscordSrv(env, info) {
+  const webhookUrl = String(env?.ERROR_LOG_DISCORD_WEBHOOK || '').trim();
+  if (!isValidDiscordWebhookUrlSrv(webhookUrl)) return false;
+  const globalRl = checkRateLimit('cerr_disc_global', 20, 60000);
+  if (!globalRl.allowed) return false;
+
+  const nowMs = Number(info?.nowMs) || Date.now();
+  const hash = String(info?.hash || 'err').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 16) || 'err';
+  const source = clampDiscordFieldSrv(info?.source || 'runtime', 24) || 'runtime';
+  const safeMsg = sanitizeClientErrorTextSrv(info?.message || 'Unknown error', 500) || 'Unknown error';
+  const safeStack = sanitizeClientErrorTextSrv(info?.stack || '', 450);
+  const shop = clampDiscordFieldSrv(info?.shopName || 'Khách', 60) || 'Khách';
+  const uid = clampDiscordFieldSrv(info?.uid || 'GUEST', 80) || 'GUEST';
+  const day = Math.max(1, Math.floor(Number(info?.day) || 1));
+  const level = Math.max(1, Math.floor(Number(info?.level) || 1));
+  const moneyFmt = `${Math.round(Number(info?.money) || 0).toLocaleString('vi-VN')}đ`;
+  const phase = clampDiscordFieldSrv(info?.phase || 'game', 32) || 'game';
+  const device = clampDiscordFieldSrv(info?.device || '', 120);
+  const locationText = clampDiscordFieldSrv(info?.locationText || '', 120);
+  const occ = Math.max(1, Math.floor(Number(info?.occurrences) || 1));
+
+  const descParts = [formatDiscordQuoteSrv(safeMsg)];
+  if (safeStack) {
+    descParts.push(`\`\`\`\n${safeStack}\n\`\`\``);
+  }
+
+  const fields = [
+    { name: '🏪 Tiệm / Người chơi', value: clampDiscordFieldSrv(`${shop}\nUID: \`${uid}\``, 256), inline: true },
+    { name: '🎮 Màn hình & Nguồn', value: clampDiscordFieldSrv(`\`${phase}\` · \`${source}\``, 128), inline: true },
+    { name: '📊 Tiến trình', value: clampDiscordFieldSrv(`Ngày ${day} · Cấp ${level} · ${moneyFmt}`, 256), inline: false },
+  ];
+  if (device) {
+    fields.push({ name: '📱 Thiết bị', value: device, inline: true });
+  }
+  if (locationText) {
+    fields.push({ name: '📍 Khu vực', value: locationText, inline: true });
+  }
+  if (occ > 1) {
+    fields.push({ name: '🔁 Số lần ghi nhận (cửa sổ gần nhất)', value: `${occ} lần`, inline: false });
+  }
+
+  const payload = {
+    username: 'Tiệm Trái Cây · Nhật ký Lỗi Máy Khách',
+    allowed_mentions: { parse: [] },
+    embeds: [
+      {
+        author: { name: `🪲 LỖI TỰ ĐỘNG TỪ MÁY NGƯỜI CHƠI · #${hash}` },
+        title: clampDiscordFieldSrv(`[${source.toUpperCase()}] ${safeMsg}`, 250),
+        description: clampDiscordFieldSrv(descParts.join('\n\n'), 3200),
+        color: 0x9333ea,
+        fields,
+        footer: { text: clampDiscordFieldSrv(`Client Error #${hash} · ${formatVnTimestampSrv(nowMs)}`, 200) },
+        timestamp: new Date(nowMs).toISOString(),
+      },
+    ],
+  };
+
+  const r = await postDiscordWebhookSrv(webhookUrl, payload, [], 6000);
+  return r.ok;
+}
+
+async function handleClientErrorReport(request, env, ctx) {
+  const webhookUrl = String(env?.ERROR_LOG_DISCORD_WEBHOOK || '').trim();
+  if (!isValidDiscordWebhookUrlSrv(webhookUrl)) {
+    return jsonResp(request, { ok: true, delivered: false });
+  }
+  const clientIp = getClientIp(request);
+  const fastRl = checkRateLimit(`cerr_fast:${clientIp}`, 1, 10000);
+  if (!fastRl.allowed) {
+    return rateLimitResp(request, fastRl.retryAfterMs);
+  }
+  const ipRl = checkRateLimit(`cerr_ip:${clientIp}`, 6, 600000);
+  if (!ipRl.allowed) {
+    return rateLimitResp(request, ipRl.retryAfterMs);
+  }
+
+  const body = await request.json().catch(() => null);
+  if (!body || typeof body !== 'object') {
+    return jsonResp(request, { ok: false, code: 'INVALID_BODY', error: 'Dữ liệu lỗi không hợp lệ.' }, 400);
+  }
+  const cleanMsg = sanitizeClientErrorTextSrv(body.message || '', 500);
+  if (!cleanMsg) {
+    return jsonResp(request, { ok: false, code: 'EMPTY_MESSAGE', error: 'Thiếu nội dung lỗi.' }, 400);
+  }
+
+  const optUser = await verifyFirebaseIdToken(request, env).catch(() => null);
+  const nowMs = Date.now();
+  const source = String(body.source || 'runtime').trim().slice(0, 24) || 'runtime';
+  const hash =
+    String(body.hash || '')
+      .replace(/[^a-zA-Z0-9_-]/g, '')
+      .slice(0, 16) || `e${Math.abs(nowMs % 99999).toString(36)}`;
+
+  if (_clientErrDedup.size > 1500) {
+    for (const [k, rec] of _clientErrDedup) {
+      if (!rec || rec.exp <= nowMs) _clientErrDedup.delete(k);
+    }
+  }
+  const dedupKey = `${source}:${hash}`;
+  const prev = _clientErrDedup.get(dedupKey);
+  if (prev && prev.exp > nowMs) {
+    prev.count = (prev.count || 1) + 1;
+    // Chỉ gửi nhắc lại vào mốc 10, 50, 200 lần trong cửa sổ 10 phút để tránh spam kênh Discord
+    if (prev.count !== 10 && prev.count !== 50 && prev.count !== 200) {
+      return jsonResp(request, { ok: true, delivered: false, deduped: true, occurrences: prev.count });
+    }
+  } else {
+    _clientErrDedup.set(dedupKey, { exp: nowMs + CLIENT_ERR_DEDUP_WINDOW_MS, count: 1 });
+  }
+  const occ = _clientErrDedup.get(dedupKey)?.count || 1;
+
+  const cf = request.cf && typeof request.cf === 'object' ? request.cf : {};
+  const cfGeo = [cf.city, cf.region, cf.country].filter((x) => typeof x === 'string' && x.trim().length > 0).join(', ');
+  const cleanTz = String(body.tz || '').trim().slice(0, 48);
+  const locationText = [cfGeo, cleanTz ? `[${cleanTz}]` : ''].filter(Boolean).join(' ');
+
+  const info = {
+    hash,
+    source,
+    message: cleanMsg,
+    stack: sanitizeClientErrorTextSrv(body.stack || '', 450),
+    uid: optUser?.uid || String(body.uid || 'GUEST').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64) || 'GUEST',
+    shopName: String(body.shopName || 'Khách').trim().slice(0, 48) || 'Khách',
+    day: Number(body.day) || 1,
+    level: Number(body.level) || 1,
+    money: Number(body.money) || 0,
+    phase: String(body.phase || 'game').trim().slice(0, 24) || 'game',
+    device: String(body.device || request.headers.get('User-Agent') || '').trim().slice(0, 120),
+    locationText,
+    occurrences: occ,
+    nowMs,
+  };
+
+  if (ctx) {
+    runBg(ctx, sendClientErrorDiscordSrv(env, info));
+  } else {
+    await sendClientErrorDiscordSrv(env, info).catch(() => null);
+  }
+  return jsonResp(request, { ok: true, delivered: true, hash, occurrences: occ });
+}
+
+async function sendGuildWeeklyRecapDiscordSrv(env, histData) {
+  const webhookUrl = String(env?.GUILD_RECAP_DISCORD_WEBHOOK || '').trim();
+  if (!isValidDiscordWebhookUrlSrv(webhookUrl)) return false;
+  const rows = Array.isArray(histData?.rows) ? histData.rows.slice(0, 10) : [];
+  if (rows.length === 0) return false;
+
+  const nowMs = Number(histData?.settledAt) || Date.now();
+  const weekKey = clampDiscordFieldSrv(histData?.weekKey || 'Tuần vừa qua', 32);
+  const medals = ['🥇', '🥈', '🥉'];
+  const lines = rows.map((row, idx) => {
+    const rank = Number(row?.rank) > 0 ? Math.floor(Number(row.rank)) : idx + 1;
+    const prefix = medals[rank - 1] || `**#${rank}**`;
+    const tag = row?.tag ? `[${clampDiscordFieldSrv(row.tag, 12)}] ` : '';
+    const name = clampDiscordFieldSrv(row?.name || 'Hội Chủ Tiệm', 48);
+    const lv = Math.max(1, Math.floor(Number(row?.level) || 1));
+    const pts = Math.max(0, Math.floor(Number(row?.rankPts) || 0)).toLocaleString('vi-VN');
+    const coins = Math.max(0, Math.floor(Number(row?.coins) || 0)).toLocaleString('vi-VN');
+    return `${prefix} ${tag}**${name}** (Lv.${lv}) — **${pts}** điểm · 🪙 +${coins} Xu Hội`;
+  });
+
+  const champ = rows[0];
+  const champTag = champ?.tag ? `[${clampDiscordFieldSrv(champ.tag, 12)}] ` : '';
+  const champName = clampDiscordFieldSrv(champ?.name || 'Hội Chủ Tiệm', 48);
+  const champPts = Math.max(0, Math.floor(Number(champ?.rankPts) || 0)).toLocaleString('vi-VN');
+  const fields = [
+    {
+      name: '👑 Quán Quân Tuần',
+      value: clampDiscordFieldSrv(`${champTag}**${champName}** · **${champPts} điểm**`, 512),
+      inline: false,
+    },
+  ];
+  if (champ?.leadTitle || champ?.memTitle) {
+    const titleParts = [];
+    if (champ.leadTitle) titleParts.push(`Hội Trưởng: *${clampDiscordFieldSrv(champ.leadTitle, 64)}*`);
+    if (champ.memTitle) titleParts.push(`Thành Viên: *${clampDiscordFieldSrv(champ.memTitle, 64)}*`);
+    fields.push({
+      name: '🎖️ Danh Hiệu Vinh Danh Top 1',
+      value: clampDiscordFieldSrv(titleParts.join(' · '), 512),
+      inline: false,
+    });
+  }
+
+  const payload = {
+    username: 'Tiệm Trái Cây · BXH Hội Tuần',
+    allowed_mentions: { parse: [] },
+    embeds: [
+      {
+        author: { name: '🏆 TỔNG KẾT BẢNG XẾP HẠNG HỘI CUỐI TUẦN' },
+        title: clampDiscordFieldSrv(`Vinh Danh Top ${rows.length} Hội Xuất Sắc Nhất · Tuần ${weekKey}`, 250),
+        description: clampDiscordFieldSrv(lines.join('\n'), 3600),
+        color: 0xeab308,
+        fields,
+        footer: { text: clampDiscordFieldSrv(`Tổng kết tự động · Tuần ${weekKey} · ${formatVnTimestampSrv(nowMs)}`, 200) },
+        timestamp: new Date(nowMs).toISOString(),
+      },
+    ],
+  };
+
+  const r = await postDiscordWebhookSrv(webhookUrl, payload, [], 8000);
+  return r.ok;
+}
+
+// ============================================================================
+// DISCORD ADMIN SLASH COMMANDS (/soi, /ban, /unban, /an-bxh)
+// ============================================================================
+
+const DISCORD_ADMIN_COMMANDS_SRV = [
+  {
+    name: 'soi',
+    description: 'Soi hồ sơ người chơi (nhập UID, tên tiệm hoặc mã giới thiệu)',
+    type: 1,
+    dm_permission: false,
+    default_member_permissions: '0',
+    options: [
+      {
+        name: 'tu_khoa',
+        description: 'UID, tên tiệm (có dấu/không dấu) hoặc mã giới thiệu',
+        type: 3,
+        required: true,
+      },
+    ],
+  },
+  {
+    name: 'ban',
+    description: 'Khóa vĩnh viễn tài khoản người chơi & gỡ khỏi BXH',
+    type: 1,
+    dm_permission: false,
+    default_member_permissions: '0',
+    options: [
+      { name: 'uid', description: 'UID tài khoản cần khóa', type: 3, required: true },
+      { name: 'ly_do', description: 'Lý do khóa tài khoản (lưu vào Nhật ký Admin)', type: 3, required: false },
+    ],
+  },
+  {
+    name: 'unban',
+    description: 'Mở khóa tài khoản người chơi đã bị Ban',
+    type: 1,
+    dm_permission: false,
+    default_member_permissions: '0',
+    options: [
+      { name: 'uid', description: 'UID tài khoản cần mở khóa', type: 3, required: true },
+      { name: 'ly_do', description: 'Ghi chú lý do mở khóa (tùy chọn)', type: 3, required: false },
+    ],
+  },
+  {
+    name: 'an-bxh',
+    description: 'Ẩn hoặc hiện lại tài khoản trên BXH toàn server',
+    type: 1,
+    dm_permission: false,
+    default_member_permissions: '0',
+    options: [
+      { name: 'uid', description: 'UID tài khoản cần chỉnh trạng thái BXH', type: 3, required: true },
+      {
+        name: 'che_do',
+        description: 'Chọn ẩn hoặc hiện lại trên BXH',
+        type: 3,
+        required: true,
+        choices: [
+          { name: 'Ẩn khỏi BXH', value: 'an' },
+          { name: 'Hiện lại lên BXH', value: 'hien' },
+        ],
+      },
+      { name: 'ly_do', description: 'Ghi chú lý do (tùy chọn)', type: 3, required: false },
+    ],
+  },
+];
+
+function discordJsonRespSrv(payload, status = 200) {
+  return new Response(JSON.stringify(payload), {
+    status,
+    headers: { 'Content-Type': 'application/json; charset=utf-8' },
+  });
+}
+
+function hexToUint8ArraySrv(hex) {
+  if (typeof hex !== 'string') return null;
+  const clean = hex.trim();
+  if (!clean || clean.length % 2 !== 0 || !/^[0-9a-fA-F]+$/.test(clean)) return null;
+  const out = new Uint8Array(clean.length / 2);
+  for (let i = 0; i < out.length; i++) {
+    out[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16);
+  }
+  return out;
+}
+
+async function verifyDiscordEd25519SignatureSrv(publicKeyHex, signatureHex, timestamp, rawBody) {
+  try {
+    if (typeof timestamp !== 'string' || !/^\d{9,12}$/.test(timestamp.trim())) return false;
+    const tsSec = parseInt(timestamp.trim(), 10);
+    const nowSec = Math.floor(Date.now() / 1000);
+    if (!Number.isFinite(tsSec) || Math.abs(nowSec - tsSec) > 300) return false;
+
+    const pubBytes = hexToUint8ArraySrv(publicKeyHex);
+    const sigBytes = hexToUint8ArraySrv(signatureHex);
+    if (!pubBytes || pubBytes.length !== 32 || !sigBytes || sigBytes.length !== 64) return false;
+    if (!crypto?.subtle) return false;
+
+    const key = await crypto.subtle.importKey('raw', pubBytes, { name: 'Ed25519' }, false, ['verify']);
+    const msgBytes = new TextEncoder().encode(`${timestamp.trim()}${rawBody}`);
+    return await crypto.subtle.verify('Ed25519', key, sigBytes, msgBytes);
+  } catch {
+    return false;
+  }
+}
+
+function parseDiscordIdAllowlistSrv(raw) {
+  const out = new Set();
+  if (typeof raw !== 'string') return out;
+  for (const part of raw.split(/[\s,;]+/)) {
+    const clean = part.trim();
+    if (/^\d{15,22}$/.test(clean)) out.add(clean);
+  }
+  return out;
+}
+
+function authorizeDiscordAdminInteractionSrv(env, interaction) {
+  if (!interaction || typeof interaction !== 'object') {
+    return { ok: false, reason: 'Dữ liệu lệnh Discord không hợp lệ.' };
+  }
+  const expectedAppId = String(env?.DISCORD_APP_ID || '').trim();
+  if (/^\d{15,22}$/.test(expectedAppId) && String(interaction.application_id || '').trim() !== expectedAppId) {
+    return { ok: false, reason: 'Application ID không khớp cấu hình máy chủ.' };
+  }
+  const allowedUsers = parseDiscordIdAllowlistSrv(env?.DISCORD_ADMIN_USER_ID || '');
+  if (allowedUsers.size === 0) {
+    return { ok: false, reason: 'Máy chủ chưa cấu hình Secret DISCORD_ADMIN_USER_ID trên Cloudflare Worker.' };
+  }
+  const callerUser =
+    interaction.member?.user && typeof interaction.member.user === 'object' ? interaction.member.user : interaction.user;
+  const callerId = String(callerUser?.id || '').trim();
+  if (!/^\d{15,22}$/.test(callerId) || !allowedUsers.has(callerId)) {
+    return { ok: false, reason: '⛔ Tài khoản Discord của bạn không có quyền dùng lệnh quản trị game.' };
+  }
+  const guildId = String(interaction.guild_id || '').trim();
+  const allowedGuilds = parseDiscordIdAllowlistSrv(env?.DISCORD_ADMIN_GUILD_ID || '');
+  if (allowedGuilds.size > 0 && (!guildId || !allowedGuilds.has(guildId))) {
+    return { ok: false, reason: '⛔ Lệnh quản trị chỉ được phép chạy trong Server Discord Admin đã chỉ định.' };
+  }
+  const channelId = String(interaction.channel_id || '').trim();
+  const allowedChannels = parseDiscordIdAllowlistSrv(env?.DISCORD_ADMIN_CHANNEL_ID || '');
+  if (allowedChannels.size > 0 && (!channelId || !allowedChannels.has(channelId))) {
+    return { ok: false, reason: '⛔ Vui lòng chạy lệnh này đúng kênh quản trị đã cấu hình.' };
+  }
+  const uname = String(callerUser?.global_name || callerUser?.username || callerId).trim();
+  return {
+    ok: true,
+    callerId,
+    callerTag: clampDiscordFieldSrv(uname, 60) || callerId,
+  };
+}
+
+function extractDiscordCommandOptionsSrv(interaction) {
+  const out = {};
+  const list = interaction?.data?.options;
+  if (!Array.isArray(list)) return out;
+  for (const item of list) {
+    if (!item || typeof item.name !== 'string') continue;
+    if (item.value !== undefined && item.value !== null) {
+      out[item.name] = String(item.value).trim();
+    }
+  }
+  return out;
+}
+
+function formatCompactVndSrv(raw) {
+  const n = Number(raw);
+  if (!Number.isFinite(n)) return '0đ';
+  const sign = n < 0 ? '-' : '';
+  const abs = Math.abs(Math.round(n));
+  if (abs >= 1_000_000_000_000) return `${sign}${(abs / 1_000_000_000_000).toFixed(2)} nghìn tỷ đ`;
+  if (abs >= 1_000_000_000) return `${sign}${(abs / 1_000_000_000).toFixed(2)} tỷ đ`;
+  if (abs >= 1_000_000) return `${sign}${(abs / 1_000_000).toFixed(2)} triệu đ`;
+  return `${sign}${abs.toLocaleString('vi-VN')}đ`;
+}
+
+function buildDiscordSoiCandidatesPayloadSrv(query, candidates, nowMs) {
+  const safeQ = clampDiscordFieldSrv(query, 60);
+  const topList = (Array.isArray(candidates) ? candidates : []).slice(0, 12);
+  const lines = topList.map((c, idx) => {
+    const shop = clampDiscordFieldSrv(c?.shopName || 'Tiệm Trái Cây', 36);
+    const uid = clampDiscordFieldSrv(c?.uid || '', 64);
+    const day = Math.max(1, Math.floor(Number(c?.day) || 1));
+    const lv = Math.max(1, Math.floor(Number(c?.level) || 1));
+    const money = formatCompactVndSrv(Number(c?.money) || 0);
+    return `**${idx + 1}. ${shop}** — Ngày ${day} · Lv.${lv} · ${money}\n└ UID: \`${uid}\``;
+  });
+  return {
+    allowed_mentions: { parse: [] },
+    embeds: [
+      {
+        author: { name: '🔍 KẾT QUẢ TÌM KIẾM HỒ SƠ' },
+        title: clampDiscordFieldSrv(`Tìm thấy ${candidates.length} tiệm khớp từ khóa "${safeQ}"`, 240),
+        description: clampDiscordFieldSrv(
+          `${lines.join('\n')}\n\n💡 Copy mã **UID** bên trên rồi chạy \`/soi tu_khoa:<UID>\` để xem chi tiết!`,
+          3600,
+        ),
+        color: 0x0ea5e9,
+        footer: { text: clampDiscordFieldSrv(`Tra cứu quản trị · ${formatVnTimestampSrv(nowMs)}`, 200) },
+        timestamp: new Date(nowMs).toISOString(),
+      },
+    ],
+  };
+}
+
+function buildDiscordSoiPlayerPayloadSrv(inspectBody, nowMs) {
+  const s = inspectBody?.summary || {};
+  const id = s.identity || {};
+  const diag = s.diagnostics || {};
+  const fin = s.finance || {};
+  const verdict = diag.verdict || {};
+
+  const uid = clampDiscordFieldSrv(id.uid || 'unknown', 80);
+  const shopName = clampDiscordFieldSrv(id.shopName || 'Tiệm Trái Cây', 64) || 'Tiệm Trái Cây';
+  const isBanned = Boolean(id.isBanned);
+  const isHidden = Boolean(id.isHiddenFromLb);
+
+  const statusParts = [isBanned ? '⛔ ĐANG BỊ KHÓA (BAN)' : '✅ Đang hoạt động'];
+  if (isHidden) statusParts.push('🙈 Đang ẩn BXH');
+
+  const hackPct = Math.max(0, Math.min(100, Math.round(Number(verdict.hackPct) || 0)));
+  const verdictLvl = String(verdict.verdictLevel || 'clean');
+  const verdictLabel = clampDiscordFieldSrv(verdict.verdictLabel || 'BÌNH THƯỜNG', 80);
+  const color = isBanned
+    ? 0xdc2626
+    : verdictLvl === 'critical' || verdictLvl === 'high' || hackPct >= 60
+      ? 0xef4444
+      : verdictLvl === 'medium' || hackPct >= 30
+        ? 0xf59e0b
+        : 0x10b981;
+
+  const day = Math.max(1, Math.floor(Number(fin.day) || 1));
+  const level = Math.max(1, Math.floor(Number(fin.level) || 1));
+  const rankParts = [];
+  if (id.lbGlobalRank) rankParts.push(`Top #${id.lbGlobalRank} Tài sản`);
+  if (id.lbDecorRank) rankParts.push(`Top #${id.lbDecorRank} Nội thất`);
+  if (rankParts.length === 0) rankParts.push('Chưa lên Top');
+
+  const reasons = Array.isArray(verdict.reasons) ? verdict.reasons : [];
+  const flagLines = reasons
+    .filter((r) => r && r.tone !== 'good')
+    .slice(0, 5)
+    .map((r) => `• **${clampDiscordFieldSrv(r.title || '', 90)}**: ${clampDiscordFieldSrv(r.detail || '', 120)}`);
+
+  const fields = [
+    {
+      name: '🏪 Hồ sơ & Trạng thái',
+      value: clampDiscordFieldSrv(`**${shopName}**\nUID: \`${uid}\`\n${statusParts.join(' · ')}`, 512),
+      inline: false,
+    },
+    {
+      name: '📅 Tiến trình & BXH',
+      value: clampDiscordFieldSrv(`Ngày **${day}** · Cấp **${level}**\nSave: \`${id.saveSource || 'none'}\`\n${rankParts.join(' · ')}`, 512),
+      inline: true,
+    },
+    {
+      name: '💰 Tài chính',
+      value: clampDiscordFieldSrv(
+        `Tiền mặt: **${formatCompactVndSrv(fin.cash || 0)}**\nGửi NH: **${formatCompactVndSrv(fin.bankDeposits || 0)}** · Nợ: ${formatCompactVndSrv(fin.bankDebt || 0)}\nTổng TS: **${formatCompactVndSrv(fin.totalWealth || 0)}**\nVé Fruit: **${Math.max(0, Math.floor(Number(fin.fruitBalance) || 0)).toLocaleString('vi-VN')}**`,
+        512,
+      ),
+      inline: true,
+    },
+    {
+      name: '🔎 Thẩm định Anti-Hack',
+      value: clampDiscordFieldSrv(
+        `Kết luận: **${verdictLabel}** (${hackPct}% nghi vấn)\nTự cày: ${formatCompactVndSrv(diag.selfEarnedWealth || 0)} · Quà/Event: ${formatCompactVndSrv(diag.serverMoneyGranted || 0)}`,
+        512,
+      ),
+      inline: false,
+    },
+  ];
+  if (flagLines.length > 0) {
+    fields.push({ name: '⚠️ Dấu hiệu ghi nhận', value: clampDiscordFieldSrv(flagLines.join('\n'), 1000), inline: false });
+  }
+
+  return {
+    allowed_mentions: { parse: [] },
+    embeds: [
+      {
+        author: { name: '🔍 HỒ SƠ NGƯỜI CHƠI · DISCORD ADMIN' },
+        title: clampDiscordFieldSrv(`${shopName} (${uid})`, 240),
+        color,
+        fields,
+        footer: { text: clampDiscordFieldSrv(`Soi hồ sơ · ${formatVnTimestampSrv(nowMs)}`, 200) },
+        timestamp: new Date(nowMs).toISOString(),
+      },
+    ],
+  };
+}
+
+function buildDiscordModerationPayloadSrv({ action, targetUid, reason, actorTag, purgedEntries, nowMs }) {
+  const uid = clampDiscordFieldSrv(targetUid, 80);
+  const cleanReason = clampDiscordFieldSrv(reason || 'Không ghi chú lý do', 220);
+  const cleanActor = clampDiscordFieldSrv(actorTag || 'Discord Admin', 60);
+  const metaMap = {
+    ban: {
+      title: `⛔ ĐÃ KHÓA TÀI KHOẢN (BAN) · ${uid}`,
+      desc: `Tài khoản \`${uid}\` đã bị khóa vĩnh viễn và gỡ khỏi Bảng Xếp Hạng.`,
+      color: 0xdc2626,
+    },
+    unban: {
+      title: `✅ ĐÃ MỞ KHÓA TÀI KHOẢN (UNBAN) · ${uid}`,
+      desc: `Tài khoản \`${uid}\` đã được mở khóa và có thể đăng nhập lại bình thường.`,
+      color: 0x10b981,
+    },
+    hide: {
+      title: `🙈 ĐÃ ẨN KHỎI BXH · ${uid}`,
+      desc: `Tài khoản \`${uid}\` đã bị ẩn khỏi Bảng Xếp Hạng.`,
+      color: 0xf59e0b,
+    },
+    unhide: {
+      title: `👁️ ĐÃ HIỆN LẠI TRÊN BXH · ${uid}`,
+      desc: `Tài khoản \`${uid}\` đã được phép xuất hiện lại trên Bảng Xếp Hạng.`,
+      color: 0x0ea5e9,
+    },
+  };
+  const meta = metaMap[action];
+  const fields = [
+    { name: '🎯 UID mục tiêu', value: `\`${uid}\``, inline: true },
+    { name: '🛡️ Thực hiện bởi', value: cleanActor, inline: true },
+    { name: '📝 Lý do', value: cleanReason, inline: false },
+  ];
+  if (typeof purgedEntries === 'number' && purgedEntries > 0) {
+    fields.push({ name: '🧹 Dọn BXH', value: `Đã xóa ${purgedEntries} mục trên BXH`, inline: true });
+  }
+  return {
+    allowed_mentions: { parse: [] },
+    embeds: [
+      {
+        author: { name: '🛡️ THAO TÁC QUẢN TRỊ TỪ DISCORD' },
+        title: clampDiscordFieldSrv(meta.title, 240),
+        description: clampDiscordFieldSrv(meta.desc, 1000),
+        color: meta.color,
+        fields,
+        footer: { text: clampDiscordFieldSrv(`Discord Admin · ${formatVnTimestampSrv(nowMs)}`, 200) },
+        timestamp: new Date(nowMs).toISOString(),
+      },
+    ],
+  };
+}
+
+async function runDiscordAdminCommandLogicSrv(env, request, authRes, cmdName, options, ctx) {
+  const nowMs = Date.now();
+  const syntheticUser = {
+    uid: `discord:${authRes.callerId}`,
+    email: `Discord @${authRes.callerTag}`,
+    isAdmin: true,
+  };
+  const expectedAdminUid = String(env?.ADMIN_UID || ADMIN_UID).trim();
+
+  if (cmdName === 'soi') {
+    const query = String(options.tu_khoa || '').trim();
+    if (!query) {
+      return { content: '⚠️ Vui lòng nhập UID, tên tiệm hoặc mã giới thiệu cần soi.', allowed_mentions: { parse: [] } };
+    }
+    const res = await runAdminInspectCore(env, query, ctx);
+    if (!res?.body?.ok) {
+      return {
+        content: `🔍 ${clampDiscordFieldSrv(res?.body?.error || 'Không tìm thấy hồ sơ phù hợp.', 300)}`,
+        allowed_mentions: { parse: [] },
+      };
+    }
+    if (res.body.mode === 'candidates') {
+      return buildDiscordSoiCandidatesPayloadSrv(query, res.body.candidates, nowMs);
+    }
+    await sendAdminLogDiscordSrv(env, request, syntheticUser, {
+      actionCode: 'discord_inspect',
+      actionLabel: 'Soi hồ sơ người chơi từ Discord (/soi)',
+      severity: 'info',
+      targetText: `UID: ${res.body.targetUid}`,
+      summary: `Admin Discord @${authRes.callerTag} đã tra cứu hồ sơ của "${res.body.summary?.identity?.shopName || 'Tiệm Trái Cây'}".`,
+    }).catch(() => null);
+    return buildDiscordSoiPlayerPayloadSrv(res.body, nowMs);
+  }
+
+  if (cmdName === 'ban' || cmdName === 'unban') {
+    const targetUid = String(options.uid || '').replace(/^UID\s*:\s*/i, '').trim();
+    if (!/^[a-zA-Z0-9_-]{3,128}$/.test(targetUid)) {
+      return { content: '⚠️ Mã UID không hợp lệ. Vui lòng copy đúng UID từ `/soi`.', allowed_mentions: { parse: [] } };
+    }
+    if (targetUid === expectedAdminUid) {
+      return { content: '⛔ Không thể thực hiện Ban/Unban trên tài khoản Admin!', allowed_mentions: { parse: [] } };
+    }
+    const ban = cmdName === 'ban';
+    const reason = String(options.ly_do || '').trim().slice(0, 200);
+    const prefix = `SEC_BAN_${targetUid}_`;
+    const newKey = `${prefix}${nowMs}-${ban ? '1' : '0'}`;
+    await replaceRefCodesPrefixAtomically(env, prefix, newKey, syntheticUser.uid);
+    let purgedCount = 0;
+    if (ban) {
+      const purged = await purgeUidFromAllLeaderboardsServer(env, targetUid, ctx);
+      purgedCount = Array.isArray(purged?.entries) ? purged.entries.length : 0;
+    }
+    await sendAdminLogDiscordSrv(env, request, syntheticUser, {
+      actionCode: ban ? 'discord_ban' : 'discord_unban',
+      actionLabel: ban ? 'Khóa (Ban) tài khoản từ Discord (/ban)' : 'Mở khóa (Unban) tài khoản từ Discord (/unban)',
+      severity: ban ? 'danger' : 'success',
+      targetText: `UID: ${targetUid}`,
+      summary: [
+        ban ? `Đã KHÓA tài khoản ${targetUid} và gỡ khỏi BXH (${purgedCount} mục).` : `Đã MỞ KHÓA tài khoản ${targetUid}.`,
+        reason ? `Lý do: ${reason}` : '',
+      ]
+        .filter(Boolean)
+        .join('\n'),
+    }).catch(() => null);
+    return buildDiscordModerationPayloadSrv({
+      action: ban ? 'ban' : 'unban',
+      targetUid,
+      reason,
+      actorTag: `@${authRes.callerTag}`,
+      purgedEntries: purgedCount,
+      nowMs,
+    });
+  }
+
+  if (cmdName === 'an-bxh') {
+    const targetUid = String(options.uid || '').replace(/^UID\s*:\s*/i, '').trim();
+    if (!/^[a-zA-Z0-9_-]{3,128}$/.test(targetUid)) {
+      return { content: '⚠️ Mã UID không hợp lệ. Vui lòng copy đúng UID từ `/soi`.', allowed_mentions: { parse: [] } };
+    }
+    if (targetUid === expectedAdminUid) {
+      return { content: '⛔ Không thể ẩn tài khoản Admin từ lệnh nhanh!', allowed_mentions: { parse: [] } };
+    }
+    const mode = String(options.che_do || 'an').trim().toLowerCase();
+    const hide = mode !== 'hien';
+    const reason = String(options.ly_do || '').trim().slice(0, 200);
+    const prefix = `SEC_HIDE_${targetUid}_`;
+    const newKey = `${prefix}${nowMs}-${hide ? '1' : '0'}`;
+    await replaceRefCodesPrefixAtomically(env, prefix, newKey, syntheticUser.uid);
+    let purgedCount = 0;
+    if (hide) {
+      const purged = await purgeUidFromAllLeaderboardsServer(env, targetUid, ctx);
+      purgedCount = Array.isArray(purged?.entries) ? purged.entries.length : 0;
+    }
+    await sendAdminLogDiscordSrv(env, request, syntheticUser, {
+      actionCode: hide ? 'discord_hide_lb' : 'discord_unhide_lb',
+      actionLabel: hide ? 'Ẩn tài khoản khỏi BXH từ Discord (/an-bxh)' : 'Hiện lại tài khoản trên BXH từ Discord (/an-bxh)',
+      severity: hide ? 'warn' : 'success',
+      targetText: `UID: ${targetUid}`,
+      summary: [
+        hide ? `Đã ẩn tài khoản ${targetUid} khỏi BXH (${purgedCount} mục).` : `Đã cho phép tài khoản ${targetUid} hiện lại trên BXH.`,
+        reason ? `Lý do: ${reason}` : '',
+      ]
+        .filter(Boolean)
+        .join('\n'),
+    }).catch(() => null);
+    return buildDiscordModerationPayloadSrv({
+      action: hide ? 'hide' : 'unhide',
+      targetUid,
+      reason,
+      actorTag: `@${authRes.callerTag}`,
+      purgedEntries: purgedCount,
+      nowMs,
+    });
+  }
+
+  return { content: '⚠️ Lệnh quản trị này chưa được hỗ trợ.', allowed_mentions: { parse: [] } };
+}
+
+async function patchDiscordInteractionFollowupSrv(applicationId, token, payload) {
+  const cleanAppId = String(applicationId || '').trim();
+  const cleanToken = String(token || '').trim();
+  if (!/^\d{15,22}$/.test(cleanAppId) || !/^[A-Za-z0-9._-]{10,300}$/.test(cleanToken)) {
+    return { ok: false, status: 0 };
+  }
+  const url = `https://discord.com/api/v10/webhooks/${cleanAppId}/${cleanToken}/messages/@original`;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 10000);
+  try {
+    const res = await fetch(url, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      signal: ctrl.signal,
+    });
+    return { ok: res.ok, status: res.status };
+  } catch {
+    return { ok: false, status: 504 };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function handleDiscordInteractions(request, env, ctx) {
+  const publicKeyHex = String(env?.DISCORD_PUBLIC_KEY || '').trim();
+  const sigHex = String(request.headers.get('X-Signature-Ed25519') || '').trim();
+  const tsHeader = String(request.headers.get('X-Signature-Timestamp') || '').trim();
+  if (!publicKeyHex || !sigHex || !tsHeader) {
+    return new Response('Invalid request signature', { status: 401 });
+  }
+  const rawBody = await request.text();
+  const sigOk = await verifyDiscordEd25519SignatureSrv(publicKeyHex, sigHex, tsHeader, rawBody);
+  if (!sigOk) {
+    return new Response('Invalid request signature', { status: 401 });
+  }
+
+  let interaction = null;
+  try {
+    interaction = JSON.parse(rawBody);
+  } catch {
+    return discordJsonRespSrv({ error: 'Invalid JSON' }, 400);
+  }
+  if (!interaction || typeof interaction !== 'object') {
+    return discordJsonRespSrv({ error: 'Invalid payload' }, 400);
+  }
+
+  // Discord PING verification (type = 1)
+  if (interaction.type === 1) {
+    return discordJsonRespSrv({ type: 1 });
+  }
+
+  if (interaction.type !== 2) {
+    return discordJsonRespSrv({
+      type: 4,
+      data: { flags: 64, content: '⚠️ Loại tương tác này chưa được hỗ trợ.', allowed_mentions: { parse: [] } },
+    });
+  }
+
+  const authRes = authorizeDiscordAdminInteractionSrv(env, interaction);
+  if (!authRes.ok) {
+    return discordJsonRespSrv({
+      type: 4,
+      data: { flags: 64, content: authRes.reason, allowed_mentions: { parse: [] } },
+    });
+  }
+
+  const rl = checkRateLimit(`disc_adm:${authRes.callerId}`, 30, 60000);
+  if (!rl.allowed) {
+    return discordJsonRespSrv({
+      type: 4,
+      data: {
+        flags: 64,
+        content: '⏳ Bạn đang gửi lệnh quá nhanh, vui lòng đợi vài giây rồi thử lại.',
+        allowed_mentions: { parse: [] },
+      },
+    });
+  }
+
+  const cmdName = String(interaction.data?.name || '').trim().toLowerCase();
+  const options = extractDiscordCommandOptionsSrv(interaction);
+  const appId = String(interaction.application_id || '').trim();
+  const ixToken = String(interaction.token || '').trim();
+
+  if (ctx && typeof ctx.waitUntil === 'function' && /^\d{15,22}$/.test(appId) && /^[A-Za-z0-9._-]{10,300}$/.test(ixToken)) {
+    ctx.waitUntil(
+      (async () => {
+        try {
+          const payload = await runDiscordAdminCommandLogicSrv(env, request, authRes, cmdName, options, ctx);
+          await patchDiscordInteractionFollowupSrv(appId, ixToken, payload);
+        } catch (err) {
+          await patchDiscordInteractionFollowupSrv(appId, ixToken, {
+            content: `❌ Lỗi xử lý lệnh \`/${cmdName}\`: ${clampDiscordFieldSrv(err?.message || err, 240)}`,
+            allowed_mentions: { parse: [] },
+          }).catch(() => null);
+        }
+      })(),
+    );
+    return discordJsonRespSrv({ type: 5, data: { flags: 64 } });
+  }
+
+  const syncPayload = await runDiscordAdminCommandLogicSrv(env, request, authRes, cmdName, options, ctx);
+  return discordJsonRespSrv({ type: 4, data: { flags: 64, ...syncPayload } });
+}
+
+async function handleAdminDiscordSyncCommands(request, env, user, ctx) {
+  const guard = await requireAdminGuard(request, env, user, { requireStepUpPin: false });
+  if (!guard.ok) return guard.response;
+
+  const appId = String(env?.DISCORD_APP_ID || '').trim();
+  const botToken = String(env?.DISCORD_BOT_TOKEN || '').trim();
+  if (!/^\d{15,22}$/.test(appId) || !botToken) {
+    return jsonResp(
+      request,
+      {
+        ok: false,
+        code: 'DISCORD_BOT_NOT_CONFIGURED',
+        error:
+          'Chưa cấu hình đủ Secret DISCORD_APP_ID và DISCORD_BOT_TOKEN trên Cloudflare Worker. Vui lòng thêm 2 Secret này rồi bấm lại!',
+      },
+      400,
+    );
+  }
+
+  const guildIds = Array.from(parseDiscordIdAllowlistSrv(env?.DISCORD_ADMIN_GUILD_ID || ''));
+  const targets =
+    guildIds.length > 0
+      ? guildIds.map((gid) => ({
+          mode: 'guild',
+          id: gid,
+          url: `https://discord.com/api/v10/applications/${appId}/guilds/${gid}/commands`,
+        }))
+      : [
+          {
+            mode: 'global',
+            id: 'global',
+            url: `https://discord.com/api/v10/applications/${appId}/commands`,
+          },
+        ];
+
+  const syncedTargets = [];
+  for (const t of targets) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 12000);
+    try {
+      const res = await fetch(t.url, {
+        method: 'PUT',
+        headers: {
+          Authorization: `Bot ${botToken}`,
+          'Content-Type': 'application/json',
+          'User-Agent': 'TiemTraiCayAdminBot (https://tiemtraicaysaigon.pages.dev, 1.0)',
+        },
+        body: JSON.stringify(DISCORD_ADMIN_COMMANDS_SRV),
+        signal: ctrl.signal,
+      });
+      if (!res.ok) {
+        const errText = await res.text().catch(() => '');
+        return jsonResp(
+          request,
+          {
+            ok: false,
+            code: 'DISCORD_SYNC_FAILED',
+            error: `Discord từ chối đồng bộ (${res.status}). Hãy kiểm tra lại DISCORD_APP_ID / DISCORD_BOT_TOKEN${t.mode === 'guild' ? ' / DISCORD_ADMIN_GUILD_ID (và chắc chắn Bot đã được mời vào Server)' : ''}. ${errText.slice(0, 120)}`,
+          },
+          502,
+        );
+      }
+      syncedTargets.push({ mode: t.mode, id: t.id });
+    } catch {
+      return jsonResp(
+        request,
+        { ok: false, error: 'Kết nối tới Discord API bị gián đoạn hoặc quá thời gian.' },
+        504,
+      );
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  runBg(
+    ctx,
+    sendAdminLogDiscordSrv(env, request, user, {
+      actionCode: 'discord_sync_commands',
+      actionLabel: 'Đồng bộ Slash Commands lên Discord',
+      severity: 'success',
+      summary: `Đã đăng ký ${DISCORD_ADMIN_COMMANDS_SRV.length} lệnh (/soi, /ban, /unban, /an-bxh) theo chế độ: ${syncedTargets.map((x) => `${x.mode}:${x.id}`).join(', ')}`,
+    }),
+  );
+
+  return jsonResp(request, {
+    ok: true,
+    commands: DISCORD_ADMIN_COMMANDS_SRV.map((c) => `/${c.name}`),
+    targets: syncedTargets,
+    instant: syncedTargets.every((x) => x.mode === 'guild'),
+    serverTime: Date.now(),
+  });
+}
+
 // ============================================================================
 // ROUTER CHÍNH
 // ============================================================================
@@ -18690,6 +19589,11 @@ export default {
         return rateLimitResp(request, ipRl.retryAfterMs);
       }
 
+      // Discord Interactions endpoint (xác thực trực tiếp bằng chữ ký Ed25519 của Discord)
+      if (path === '/api/discord/interactions' && method === 'POST') {
+        return await handleDiscordInteractions(request, env, ctx);
+      }
+
       // WebSocket phiên chơi đơn thiết bị (xác thực bằng vé HMAC ngắn hạn 90s đã ký từ /api/play/ticket)
       if (path === '/api/play/socket' && method === 'GET') {
         return await handlePlaySocket(request, env);
@@ -18720,6 +19624,9 @@ export default {
       }
       if (path === '/api/feedback' && method === 'POST') {
         return await handleFeedbackSubmit(request, env);
+      }
+      if (path === '/api/client-error' && method === 'POST') {
+        return await handleClientErrorReport(request, env, ctx);
       }
 
       // Các endpoint bên dưới bắt buộc xác thực Firebase ID Token
@@ -18834,6 +19741,9 @@ export default {
       }
       if (path === '/api/admin/action' && method === 'POST') {
         return await handleAdminAction(request, env, user, ctx);
+      }
+      if (path === '/api/admin/discord/sync-commands' && method === 'POST') {
+        return await handleAdminDiscordSyncCommands(request, env, user, ctx);
       }
 
       // Notice & Lì xì

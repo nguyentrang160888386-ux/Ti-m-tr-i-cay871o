@@ -787,6 +787,8 @@ export async function templeBoardApi(type: 'week' | 'total') {
 export async function reportSecuritySignalApi(payload: {
   kind: string;
   detail: string;
+  targetUid?: string;
+  reporterShop?: string;
   shopName?: string;
   money?: number;
   day?: number;
@@ -795,6 +797,34 @@ export async function reportSecuritySignalApi(payload: {
   return callWorker<{ ok: boolean; recorded?: boolean; error?: string }>('/api/security/report', {
     method: 'POST',
     auth: 'required',
+    body: payload,
+    timeoutMs: 8000,
+  });
+}
+
+export async function reportClientErrorApi(payload: {
+  hash: string;
+  source: string;
+  message: string;
+  stack?: string;
+  uid?: string;
+  shopName?: string;
+  day?: number;
+  level?: number;
+  money?: number;
+  phase?: string;
+  device?: string;
+  tz?: string;
+}) {
+  return callWorker<{
+    ok: boolean;
+    delivered?: boolean;
+    deduped?: boolean;
+    occurrences?: number;
+    error?: string;
+  }>('/api/client-error', {
+    method: 'POST',
+    auth: 'optional',
     body: payload,
     timeoutMs: 8000,
   });
@@ -1067,6 +1097,23 @@ export async function adminInspectPlayerApi(query: string): Promise<AdminInspect
     auth: 'required',
     adminSession: true,
     timeoutMs: 22000,
+  });
+}
+
+export async function adminSyncDiscordCommandsApi(): Promise<{
+  ok: boolean;
+  commands?: string[];
+  targets?: Array<{ mode: string; id: string }>;
+  instant?: boolean;
+  error?: string;
+  code?: string;
+}> {
+  return callWorker('/api/admin/discord/sync-commands', {
+    method: 'POST',
+    auth: 'required',
+    adminSession: true,
+    body: {},
+    timeoutMs: 18000,
   });
 }
 

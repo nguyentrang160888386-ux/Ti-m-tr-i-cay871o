@@ -409,3 +409,170 @@ export function mapFeedbackWorkerErrorToReason(
   if (code === 'INVALID_IMAGE') return 'invalid_image';
   return 'network';
 }
+
+export function sanitizeClientErrorText(raw: string, maxLen = 300): string {
+  const cleaned = String(raw || '')
+    .replace(/Bearer\s+[A-Za-z0-9._-]+/gi, 'Bearer [REDACTED]')
+    .replace(/([?&](?:auth|token|key|apiKey|secret|sig)=)[^&\s]+/gi, '$1[REDACTED]')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return clampField(cleaned, maxLen);
+}
+
+export interface ClientErrorDiscordInput {
+  hash: string;
+  source: string;
+  message: string;
+  stack?: string;
+  uid?: string;
+  shopName?: string;
+  day?: number;
+  level?: number;
+  money?: number;
+  phase?: string;
+  device?: string;
+  locationText?: string;
+  occurrences?: number;
+  sentAtText?: string;
+  timestampIso?: string;
+}
+
+export function buildClientErrorDiscordPayload(input: ClientErrorDiscordInput): DiscordWebhookPayload {
+  const hash = String(input.hash || 'err').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 16) || 'err';
+  const source = clampField(input.source || 'runtime', 24) || 'runtime';
+  const safeMsg = sanitizeClientErrorText(input.message || 'Unknown error', 500) || 'Unknown error';
+  const safeStack = sanitizeClientErrorText(input.stack || '', 450);
+  const shop = clampField(input.shopName || 'Khách', 60) || 'Khách';
+  const uid = clampField(input.uid || 'GUEST', 80) || 'GUEST';
+  const day = Math.max(1, Math.floor(Number(input.day) || 1));
+  const level = Math.max(1, Math.floor(Number(input.level) || 1));
+  const moneyFmt = `${Math.round(Number(input.money) || 0).toLocaleString('vi-VN')}đ`;
+  const occ = Math.max(1, Math.floor(Number(input.occurrences) || 1));
+
+  const descParts = [formatBlockQuote(safeMsg)];
+  if (safeStack) {
+    descParts.push(`\`\`\`\n${safeStack}\n\`\`\``);
+  }
+
+  const fields: DiscordEmbedField[] = [
+    { name: '🏪 Tiệm / Người chơi', value: clampField(`${shop}\nUID: \`${uid}\``, 256), inline: true },
+    { name: '🎮 Màn hình & Nguồn', value: clampField(`\`${input.phase || 'game'}\` · \`${source}\``, 128), inline: true },
+    { name: '📊 Tiến trình', value: clampField(`Ngày ${day} · Cấp ${level} · ${moneyFmt}`, 256), inline: false },
+  ];
+  if (input.device) {
+    fields.push({ name: '📱 Thiết bị', value: clampField(input.device, 256), inline: true });
+  }
+  if (input.locationText) {
+    fields.push({ name: '📍 Khu vực', value: clampField(input.locationText, 256), inline: true });
+  }
+  if (occ > 1) {
+    fields.push({ name: '🔁 Số lần ghi nhận (cửa sổ gần nhất)', value: `${occ} lần`, inline: false });
+  }
+
+  return {
+    username: 'Tiệm Trái Cây · Nhật ký Lỗi Máy Khách',
+    allowed_mentions: { parse: [] },
+    embeds: [
+      {
+        author: { name: `🪲 LỖI TỰ ĐỘNG TỪ MÁY NGƯỜI CHƠI · #${hash}` },
+        title: clampField(`[${source.toUpperCase()}] ${safeMsg}`, 250),
+        description: clampField(descParts.join('\n\n'), 3200),
+        color: 0x9333ea,
+        fields,
+        footer: {
+          text: clampField(
+            input.sentAtText ? `Client Error #${hash} · ${input.sentAtText}` : `Client Error #${hash} · Tiệm Trái Cây Sài Gòn`,
+            200,
+          ),
+        },
+        timestamp: input.timestampIso || new Date().toISOString(),
+      },
+    ],
+  };
+}
+
+export interface GuildWeeklyRecapRow {
+  rank: number;
+  name: string;
+  tag?: string;
+  level?: number;
+  rankPts: number;
+  coins?: number;
+  leadTitle?: string | null;
+  memTitle?: string | null;
+}
+
+export interface GuildWeeklyRecapDiscordInput {
+  weekKey: string;
+  rows: GuildWeeklyRecapRow[];
+  sentAtText?: string;
+  timestampIso?: string;
+}
+
+export function buildGuildWeeklyRecapDiscordPayload(
+  input: GuildWeeklyRecapDiscordInput,
+): DiscordWebhookPayload | null {
+  const rows = Array.isArray(input.rows) ? input.rows.slice(0, 10) : [];
+  if (rows.length === 0) return null;
+
+  const weekKey = clampField(input.weekKey || 'Tuần vừa qua', 32);
+  const medals = ['🥇', '🥈', '🥉'];
+  const lines = rows.map((row, idx) => {
+    const rank = Number(row.rank) > 0 ? Math.floor(Number(row.rank)) : idx + 1;
+    const prefix = medals[rank - 1] || `**#${rank}**`;
+    const tag = row.tag ? `[${clampField(row.tag, 12)}] ` : '';
+    const name = clampField(row.name || 'Hội Chủ Tiệm', 48);
+    const lv = Math.max(1, Math.floor(Number(row.level) || 1));
+    const pts = Math.max(0, Math.floor(Number(row.rankPts) || 0)).toLocaleString('vi-VN');
+    const coins = Math.max(0, Math.floor(Number(row.coins) || 0)).toLocaleString('vi-VN');
+    return `${prefix} ${tag}**${name}** (Lv.${lv}) — **${pts}** điểm · 🪙 +${coins} Xu Hội`;
+  });
+
+  const champ = rows[0];
+  const champTag = champ.tag ? `[${clampField(champ.tag, 12)}] ` : '';
+  const champName = clampField(champ.name || 'Hội Chủ Tiệm', 48);
+  const fields: DiscordEmbedField[] = [
+    {
+      name: '👑 Quán Quân Tuần',
+      value: clampField(
+        `${champTag}**${champName}** · **${Math.max(0, Math.floor(Number(champ.rankPts) || 0)).toLocaleString('vi-VN')} điểm**`,
+        512,
+      ),
+      inline: false,
+    },
+  ];
+  if (champ.leadTitle || champ.memTitle) {
+    const titleParts = [];
+    if (champ.leadTitle) titleParts.push(`Hội Trưởng: *${clampField(champ.leadTitle, 64)}*`);
+    if (champ.memTitle) titleParts.push(`Thành Viên: *${clampField(champ.memTitle, 64)}*`);
+    fields.push({
+      name: '🎖️ Danh Hiệu Vinh Danh Top 1',
+      value: clampField(titleParts.join(' · '), 512),
+      inline: false,
+    });
+  }
+
+  return {
+    username: 'Tiệm Trái Cây · BXH Hội Tuần',
+    allowed_mentions: { parse: [] },
+    embeds: [
+      {
+        author: { name: '🏆 TỔNG KẾT BẢNG XẾP HẠNG HỘI CUỐI TUẦN' },
+        title: clampField(`Vinh Danh Top ${rows.length} Hội Xuất Sắc Nhất · Tuần ${weekKey}`, 250),
+        description: clampField(lines.join('\n'), 3600),
+        color: 0xeab308,
+        fields,
+        footer: {
+          text: clampField(
+            input.sentAtText
+              ? `Tổng kết tự động · Tuần ${weekKey} · ${input.sentAtText}`
+              : `Tổng kết tự động · Tuần ${weekKey} · Tiệm Trái Cây Sài Gòn`,
+            200,
+          ),
+        },
+        timestamp: input.timestampIso || new Date().toISOString(),
+      },
+    ],
+  };
+}
+

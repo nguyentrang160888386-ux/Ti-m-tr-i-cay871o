@@ -150,3 +150,71 @@ test('mapFeedbackWorkerErrorToReason maps all server error codes cleanly', () =>
   assert.equal(mapFeedbackWorkerErrorToReason({ code: 'EMPTY_MESSAGE', httpStatus: 400 }), 'empty');
   assert.equal(mapFeedbackWorkerErrorToReason({ code: 'WEBHOOK_NOT_CONFIGURED', httpStatus: 503 }), 'network');
 });
+
+test('sanitizeClientErrorText redacts bearer tokens, query secrets, and mentions', async () => {
+  const { sanitizeClientErrorText } = await import('./feedbackLogic');
+  const out = sanitizeClientErrorText(
+    'Failed Bearer eyJhbGciOi.secret.tok https://api.test/x?token=abc123&ok=1 @everyone <@12345>',
+  );
+  assert.equal(out.includes('eyJhbGciOi'), false);
+  assert.equal(out.includes('abc123'), false);
+  assert.equal(out.includes('@everyone'), false);
+  assert.equal(out.includes('<@12345>'), false);
+  assert.ok(out.includes('Bearer [REDACTED]'));
+  assert.ok(out.includes('token=[REDACTED]'));
+});
+
+test('buildClientErrorDiscordPayload formats stack, metadata, and safe mentions', async () => {
+  const { buildClientErrorDiscordPayload } = await import('./feedbackLogic');
+  const payload = buildClientErrorDiscordPayload({
+    hash: 'ab12cd',
+    source: 'render',
+    message: 'TypeError: Cannot read properties of undefined @here',
+    stack: 'at ShopView (index-abc.js:120:4)',
+    uid: 'u_player_1',
+    shopName: 'Tiệm @everyone',
+    day: 18,
+    level: 4,
+    money: 2_500_000,
+    phase: 'shop',
+    device: 'iOS-M 390x844',
+    occurrences: 4,
+  });
+  assert.deepEqual(payload.allowed_mentions, { parse: [] });
+  assert.equal(payload.embeds[0].color, 0x9333ea);
+  assert.equal(payload.embeds[0].description.includes('@here'), false);
+  assert.ok(payload.embeds[0].description.includes('ShopView'));
+  assert.ok(payload.embeds[0].fields.some((f) => f.value.includes('4 lần')));
+});
+
+test('buildGuildWeeklyRecapDiscordPayload formats top guilds with medals and handles empty list', async () => {
+  const { buildGuildWeeklyRecapDiscordPayload } = await import('./feedbackLogic');
+  assert.equal(buildGuildWeeklyRecapDiscordPayload({ weekKey: '2026-W50', rows: [] }), null);
+  const recap = buildGuildWeeklyRecapDiscordPayload({
+    weekKey: '2026-W50',
+    rows: [
+      {
+        rank: 1,
+        name: 'Chợ Lớn @everyone',
+        tag: 'CL',
+        level: 10,
+        rankPts: 88_500,
+        coins: 1500,
+        leadTitle: 'Hội Chủ Bá Chủ',
+        memTitle: 'Tinh Anh Chợ Lớn',
+      },
+      { rank: 2, name: 'Sài Gòn Xanh', tag: 'SGX', level: 8, rankPts: 62_000, coins: 1000 },
+      { rank: 3, name: 'Vựa Trái Cây', tag: 'VTC', level: 7, rankPts: 41_200, coins: 700 },
+    ],
+  });
+  assert.ok(recap);
+  assert.deepEqual(recap.allowed_mentions, { parse: [] });
+  assert.equal(recap.embeds[0].color, 0xeab308);
+  assert.equal(recap.embeds[0].description.includes('@everyone'), false);
+  assert.ok(recap.embeds[0].description.includes('🥇'));
+  assert.ok(recap.embeds[0].description.includes('🥈'));
+  assert.ok(recap.embeds[0].description.includes('🥉'));
+  assert.ok(recap.embeds[0].fields.some((f) => f.name.includes('Quán Quân')));
+  assert.ok(recap.embeds[0].fields.some((f) => f.name.includes('Danh Hiệu')));
+});
+

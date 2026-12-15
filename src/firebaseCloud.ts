@@ -32,6 +32,7 @@ import {
   adminClawbackResourcesApi,
   adminExecuteActionApi,
   adminInspectPlayerApi,
+  adminSyncDiscordCommandsApi,
   adminVerifyPinApi,
   buyLotteryTicketApi,
   claimCoupleMilestoneApi,
@@ -57,6 +58,7 @@ import {
   redeemReferralCodeApi,
   releasePlaySessionApi,
   removeFromLeaderboardApi,
+  reportClientErrorApi,
   reportSecuritySignalApi,
   requestPlaySessionTicketApi,
   resolveLotteryStateApi,
@@ -1868,37 +1870,9 @@ class TtcCloudManager {
       });
       if (res && res.ok) {
         this.reportedSecuritySignalKeys.add(key);
-        return;
       }
     } catch {
-      // Fallback sang ghi trực tiếp RTDB nếu mạng lỗi hoặc người chơi chặn request /api/security/report trong DevTools
-    }
-    if (!rtdb) return;
-    try {
-      const label =
-        ev.kind === 'SPEEDHACK'
-          ? '[Tua tốc độ]'
-          : ev.kind === 'LOCAL_DOWNGRADE_TAMPER'
-            ? '[Dán Save ngoài]'
-            : '[Sửa Save máy]';
-      const detail = String(ev.detail || '').trim();
-      const reason = detail ? `${label} ${detail}` : `${label} Phát hiện sửa dữ liệu trên máy`;
-      const ts = this.getServerNow();
-      const hex = _buildSecRepHex({
-        t: 'S',
-        u: uid.slice(0, 40),
-        s: shopName,
-        rs: 'Client Integrity Guard',
-        m: money,
-        d: day,
-        l: level,
-        r: reason.slice(0, 180),
-      });
-      const repKey = `SEC_REP_${ts}-${hex}`;
-      await set(ref(rtdb, `refCodes/${repKey}`), uid);
-      this.reportedSecuritySignalKeys.add(key);
-    } catch {
-      // Sẽ thử lại ở lần phát tín hiệu tiếp theo nếu cả Worker và RTDB đều đang mất mạng tạm thời
+      // Đã tắt ghi dự phòng vào Firebase RTDB để tiết kiệm băng thông; sẽ thử lại ở lần phát tín hiệu tiếp theo nếu mạng lỗi tạm thời
     }
   }
 
@@ -5449,53 +5423,17 @@ class TtcCloudManager {
   }
 
   startAdminReportsRealtime() {
-    if (this.adminRepUnsubs.length > 0 || !rtdb) return;
-    if (!this.hasLoadedSecBan && this.publicModerationUnsubs.length === 0) {
+    // Vẫn giữ lắng nghe SEC_BAN_* / SEC_HIDE_* cho tab Khóa & Ẩn BXH
+    if (!this.hasLoadedSecBan && this.publicModerationUnsubs.length === 0 && rtdb) {
       this.startPublicModerationRealtime();
     }
-    this.hasLoadedSecRep = false;
-    this.hasLoadedSecRdel = false;
-    try {
-      const repQuery = query(
-        ref(rtdb, 'refCodes'),
-        orderByKey(),
-        startAt('SEC_REP_'),
-        endAt('SEC_REP_\uf8ff'),
-      );
-      const unsubRep = onValue(
-        repQuery,
-        (snap) => {
-          this.rawSecRepMap = snap.exists() && typeof snap.val() === 'object' ? snap.val() || {} : {};
-          this.hasLoadedSecRep = true;
-          if (this.hasLoadedSecRdel && this.hasLoadedSecBan) {
-            this.recomputeAdminReports();
-            this.emit();
-          }
-        },
-        () => undefined,
-      );
-      this.adminRepUnsubs.push(unsubRep);
-
-      const rdelQuery = query(
-        ref(rtdb, 'refCodes'),
-        orderByKey(),
-        startAt('SEC_RDEL_'),
-        endAt('SEC_RDEL_\uf8ff'),
-      );
-      const unsubRdel = onValue(
-        rdelQuery,
-        (snap) => {
-          this.rawSecRdelMap = snap.exists() && typeof snap.val() === 'object' ? snap.val() || {} : {};
-          this.hasLoadedSecRdel = true;
-          if (this.hasLoadedSecRep && this.hasLoadedSecBan) {
-            this.recomputeAdminReports();
-            this.emit();
-          }
-        },
-        () => undefined,
-      );
-      this.adminRepUnsubs.push(unsubRdel);
-    } catch {}
+    // Đã tắt hoàn toàn lắng nghe SEC_REP_* / SEC_RDEL_* trên Firebase RTDB vì Anti-Hack và Log Lỗi đã chuyển sang Discord
+    this.rawSecRepMap = {};
+    this.rawSecRdelMap = {};
+    this.securityReports = [];
+    this.bugReports = [];
+    this.hasLoadedSecRep = true;
+    this.hasLoadedSecRdel = true;
   }
 
   stopAdminReportsRealtime() {
@@ -6015,19 +5953,15 @@ class TtcCloudManager {
     } catch {}
     this.autoReportedKeys.add(dedupKey);
 
-    const ts = this.getServerNow();
-    const hex = _buildSecRepHex({
-      t: 'A',
-      u: uid,
-      s: (shopName || 'Tiệm Trái Cây').slice(0, 32),
-      rs: 'Hệ thống Anti-Cheat',
-      m: Math.round(money),
-      d: Math.floor(day),
-      l: Math.floor(level),
-      r: reason.slice(0, 180),
-    });
-    const key = `SEC_REP_${ts}-${hex}`;
-    await set(ref(rtdb, `refCodes/${key}`), uid).catch(() => undefined);
+    // Đẩy trực tiếp qua Worker -> Discord (0 ghi Firebase RTDB)
+    await reportSecuritySignalApi({
+      kind: 'CLIENT_AUTO_SUSPICION',
+      detail: reason.slice(0, 180),
+      shopName: (shopName || 'Tiệm Trái Cây').slice(0, 32),
+      money: Math.round(money),
+      day: Math.max(1, Math.floor(day)),
+      level: Math.max(1, Math.floor(level)),
+    }).catch(() => undefined);
   }
 
   async submitPlayerReport(
@@ -6043,26 +5977,26 @@ class TtcCloudManager {
     if (targetEntry.uid === this.user.uid) {
       return { ok: false, error: 'Bạn không thể tự báo cáo chính mình!' };
     }
-    const cleanReason = (reasonRaw || '').trim().slice(0, 100);
+    const cleanReason = (reasonRaw || '').trim().slice(0, 120);
     if (!cleanReason) {
       return { ok: false, error: 'Vui lòng chọn hoặc nhập lý do báo cáo!' };
     }
     const myShop = this.getShopSnapshot().shopName || this.user.displayName || 'Người chơi';
-    const ts = this.getServerNow();
-    const hex = _buildSecRepHex({
-      t: 'U',
-      u: targetEntry.uid,
-      s: (targetEntry.shopName || 'Tiệm Trái Cây').slice(0, 32),
-      rs: myShop.slice(0, 28),
-      m: Math.round(targetEntry.money || 0),
-      d: Math.floor(targetEntry.day || 1),
-      l: 1,
-      r: cleanReason,
-    });
-    const key = `SEC_REP_${ts}-${hex}`;
     try {
-      await set(ref(rtdb, `refCodes/${key}`), this.user.uid);
-      return { ok: true };
+      const res = await reportSecuritySignalApi({
+        kind: 'PLAYER_REPORT',
+        targetUid: targetEntry.uid,
+        reporterShop: myShop.slice(0, 28),
+        shopName: (targetEntry.shopName || 'Tiệm Trái Cây').slice(0, 36),
+        money: Math.round(targetEntry.money || 0),
+        day: Math.max(1, Math.floor(targetEntry.day || 1)),
+        level: 1,
+        detail: cleanReason,
+      });
+      if (res && res.ok) {
+        return { ok: true };
+      }
+      return { ok: false, error: res?.error || 'Gửi báo cáo thất bại, vui lòng thử lại sau!' };
     } catch {
       return { ok: false, error: 'Gửi báo cáo thất bại, vui lòng kiểm tra mạng!' };
     }
@@ -6355,6 +6289,29 @@ class TtcCloudManager {
       return {
         ok: false,
         error: 'Không thể kết nối máy chủ tra cứu tài khoản lúc này.',
+      };
+    }
+  }
+
+  async adminSyncDiscordCommands() {
+    if (!this.user || !this.isCurrentUserAdmin()) {
+      return {
+        ok: false,
+        error: 'Vui lòng đăng nhập đúng tài khoản Google Admin để đồng bộ lệnh Discord.',
+      };
+    }
+    if (!this.isAdminSessionUnlocked()) {
+      return {
+        ok: false,
+        error: 'Phiên xác minh Admin 2FA đã hết hạn. Vui lòng mở khóa lại bằng mã PIN bí mật!',
+      };
+    }
+    try {
+      return await adminSyncDiscordCommandsApi();
+    } catch {
+      return {
+        ok: false,
+        error: 'Không thể kết nối máy chủ để đồng bộ lệnh Discord.',
       };
     }
   }
@@ -7349,16 +7306,8 @@ class TtcCloudManager {
   private async flushPendingBugReports(uid: string): Promise<void> {
     if (!uid) return;
     try {
-      const raw = localStorage.getItem('ttc_pending_bug_keys_v1');
-      if (!raw) return;
-      const keys = JSON.parse(raw);
+      // Đã tắt ghi log lỗi lên Firebase RTDB — dọn sạch bộ đệm cũ nếu còn
       localStorage.removeItem('ttc_pending_bug_keys_v1');
-      if (!Array.isArray(keys) || keys.length === 0) return;
-      for (const k of keys.slice(0, 3)) {
-        if (typeof k === 'string' && k.startsWith('SEC_REP_')) {
-          await set(ref(rtdb, `refCodes/${k}`), uid).catch(() => undefined);
-        }
-      }
     } catch {}
   }
 
@@ -7455,14 +7404,13 @@ class TtcCloudManager {
         const lines = rawStack
           .split('\n')
           .map((l) => l.trim())
-          .filter((l) => l.startsWith('at '));
-        compactStack = (lines[0] || '')
-          .replace(/^at\s+/, '')
-          .replace(/https?:\/\/[^/]+\//g, '')
-          .slice(0, 48);
+          .filter((l) => l.startsWith('at '))
+          .slice(0, 4)
+          .map((l) => l.replace(/^at\s+/, '').replace(/https?:\/\/[^/]+\//g, ''));
+        compactStack = lines.join(' | ').slice(0, 360);
       }
 
-      const hash = _fnv32(`${source}:${cleanMsg.slice(0, 80)}:${compactStack.slice(0, 24)}`).toString(36);
+      const hash = _fnv32(`${source}:${cleanMsg.slice(0, 80)}:${compactStack.slice(0, 28)}`).toString(36);
       if (this.reportedBugHashes.has(hash)) return;
 
       const now = Date.now();
@@ -7496,7 +7444,7 @@ class TtcCloudManager {
         localExp = this.bridge?.getLocalExport?.() || null;
       } catch {}
 
-      const uid = (this.user?.uid || 'GUEST').slice(0, 28);
+      const uid = (this.user?.uid || 'GUEST').slice(0, 48);
       const shopName = String(
         extraContext?.shopName ||
           localExp?.summary?.shopName ||
@@ -7505,11 +7453,11 @@ class TtcCloudManager {
       )
         .replace(/["\\]/g, '')
         .trim()
-        .slice(0, 16);
+        .slice(0, 40);
       const day = Math.max(1, Math.floor(Number(extraContext?.day ?? localExp?.summary?.day ?? 1) || 1));
       const level = Math.max(1, Math.floor(Number(extraContext?.level ?? localExp?.summary?.level ?? 1) || 1));
       const money = Math.floor(Number(extraContext?.money ?? localExp?.summary?.money ?? 0) || 0);
-      const phase = String(extraContext?.phase || 'game').slice(0, 10);
+      const phase = String(extraContext?.phase || 'game').slice(0, 20);
       const ua = typeof navigator !== 'undefined' ? navigator.userAgent || '' : '';
       const isMob = /Android|iPhone|iPad|iPod|Mobile/i.test(ua);
       const osTag = /Android/i.test(ua)
@@ -7523,33 +7471,27 @@ class TtcCloudManager {
               : 'Web';
       const vw = typeof window !== 'undefined' ? window.innerWidth || 0 : 0;
       const vh = typeof window !== 'undefined' ? window.innerHeight || 0 : 0;
-      const device = `${osTag}${isMob ? '-M' : '-PC'} ${vw}x${vh}`.slice(0, 20);
-
-      const hex = _buildSecRepHex({
-        t: 'B',
-        h: hash.slice(0, 8),
-        u: uid,
-        s: shopName || 'Khách',
-        d: day,
-        l: level,
-        m: money,
-        p: phase,
-        src: String(source || 'ui').slice(0, 8),
-        dv: device,
-        e: cleanMsg.replace(/["\\]/g, "'").slice(0, 85),
-        st: compactStack.replace(/["\\]/g, "'").slice(0, 36),
-      });
-
-      const key = `SEC_REP_${now}-${hex}`;
+      const device = `${osTag}${isMob ? '-M' : '-PC'} ${vw}x${vh}`.slice(0, 48);
+      let tz = '';
       try {
-        await set(ref(rtdb, `refCodes/${key}`), this.user?.uid || 'GUEST');
-      } catch {
-        try {
-          const prev = JSON.parse(localStorage.getItem('ttc_pending_bug_keys_v1') || '[]');
-          const next = Array.isArray(prev) ? [...prev.slice(-2), key] : [key];
-          localStorage.setItem('ttc_pending_bug_keys_v1', JSON.stringify(next));
-        } catch {}
-      }
+        tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+      } catch {}
+
+      // Gửi thẳng sang Worker -> Discord ERROR_LOG_DISCORD_WEBHOOK (0 ghi Firebase RTDB)
+      await reportClientErrorApi({
+        hash: hash.slice(0, 12),
+        source: String(source || 'runtime').slice(0, 20),
+        message: cleanMsg.slice(0, 400),
+        stack: compactStack,
+        uid,
+        shopName: shopName || 'Khách',
+        day,
+        level,
+        money,
+        phase,
+        device,
+        tz,
+      }).catch(() => undefined);
     } catch {}
   }
 
