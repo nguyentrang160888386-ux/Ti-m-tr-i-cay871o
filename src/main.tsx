@@ -2,8 +2,9 @@ import './antiCheat';
 import './overlayLifecycle';
 import './index.css';
 import './firebaseCloud';
-import './drawEventEngine';
-import './raceEventEngine';
+// Tạm tắt 2 minigame buổi tối hàng ngày (Đuổi Hình Bắt Chữ 22:00 & Đua Thú 20:00):
+// import './drawEventEngine';
+// import './raceEventEngine';
 // Tạm ngắt kết nối Phố game: import './arcadeEngine';
 import './templeEngine';
 import './translations_id';

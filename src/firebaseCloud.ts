@@ -6592,8 +6592,9 @@ class TtcCloudManager {
   async syncGlobalControlsOnce(force = false, includeEventOverrides?: boolean): Promise<void> {
     if (!rtdb) return;
     if (this.activeRealtimeViews.has('admin')) return;
-    const wantEvents =
-      typeof includeEventOverrides === 'boolean' ? includeEventOverrides : Boolean(this.user?.uid);
+    // Đã tắt 2 minigame buổi tối hàng ngày (Đua Thú 20:00 & Đuổi Hình Bắt Chữ 22:00) -> không cần kéo override từ RTDB
+    const wantEvents = false;
+    void includeEventOverrides;
     const needFirstEventSync = wantEvents && !this.hasSyncedEventOverridesOnce;
     const now = Date.now();
     if (!force && !needFirstEventSync && this.lastGlobalControlsSyncAt > 0 && now - this.lastGlobalControlsSyncAt < 30000) {
