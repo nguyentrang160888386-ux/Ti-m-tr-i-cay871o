@@ -1,4 +1,4 @@
-/* Cầu nối game chủ (Tiệm Nét Cỏ) ↔ mini game trong khung nổi (iframe).
+/* Cầu nối game chủ ↔ mini game trong khung nổi (iframe).
    Game quán net KHÔNG tạm dừng: khách vẫn vào, máy vẫn chạy, tiền vẫn tính. Chỉ âm thanh được nhường:
    - Mini game mở & đang hiện: nhạc nền quán hạ còn 15 %, tiếng nền (gõ phím, quạt) 10 %, hiệu ứng quán 30 %
      → vẫn nghe "quán đang sống" nhưng không đè nhạc/hiệu ứng mini game.

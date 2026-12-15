@@ -4,7 +4,7 @@
      CaroRooms.paint(ctx, id, W, H, frame)   W,H = pixel thiết bị thật; frame ≈ 24 khung/giây
      CaroRooms.mount(canvas, id) → { set(id), stop() }
    Bố cục: chi tiết dồn lên dải trên, dải dưới (sàn/bàn gần) và hai mép; vùng giữa (bàn cờ) để yên và tối hơn nhẹ.
-   window.CaroRoomsNoSign = true trước khi vẽ: ẩn biển LED "TIỆM NÉT CỎ" (màn đăng nhập v3.0 đặt logo riêng ở đó).
+   window.CaroRoomsNoSign = true trước khi vẽ: ẩn biển LED mặc định trên tường (màn đăng nhập v3.0 đặt logo riêng ở đó).
   mount(): lớp tĩnh vẽ 1 lần vào canvas đệm; mỗi khung chỉ chép đệm + vẽ lớp động (quạt, mưa, xe, đèn lồng…). */
 (function (root) {
   'use strict';

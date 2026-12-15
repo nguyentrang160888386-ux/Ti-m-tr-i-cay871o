@@ -22,7 +22,7 @@
   const net = window.ArcadeNet.Net({ create: window.CaroRoom.create }, 'arcade-caro');
   const prof = () => MT.P;
   net.self.name = prof().name; net.self.look = prof().look;
-  /* Danh tính = chủ quán trong Tiệm Nét Cỏ: game chủ gửi qua cầu nối (host-bridge, type 'identity');
+  /* Danh tính = chủ tiệm: game chủ gửi qua cầu nối (host-bridge, type 'identity');
      cùng tên miền với game thì đọc thẳng save (playerName + bag.outfit.av). Không cho chọn lại ở đây. */
   let hostAdmin = false;
   function isAdminUser() {

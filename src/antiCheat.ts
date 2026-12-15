@@ -920,7 +920,7 @@ export function unsealLocalSave(raw: string | null, slot?: string): string | nul
 }
 
 // ----------------------------------------------------------------------------
-// 6. INSTANT SINGLE-TAB GUARD (Chuẩn Tiệm Nét Cỏ: navigator.locks + BroadcastChannel + localStorage)
+// 6. INSTANT SINGLE-TAB GUARD (navigator.locks + BroadcastChannel + localStorage)
 //    - Dùng navigator.locks làm nguồn chân lý cấp trình duyệt (không lỗi khi Chrome đóng băng tab nền)
 //    - Chờ mở khóa tự động khi tab cũ đóng/tắt đột ngột; chuyển phiên tức thì khi bấm "Chơi ở tab này"
 //    - 0 request Firebase, 0 request Worker, 0 kết nối realtime
@@ -1253,7 +1253,7 @@ function enterLockedState(reason: TabLockReason): void {
     showMultiTabOverlay(reason);
   }
 
-  // Giống Tiệm Nét Cỏ: tab mở sau tự động xếp hàng chờ WebLock; ngay khi tab cũ đóng là tự vào game
+  // Tab mở sau tự động xếp hàng chờ WebLock; ngay khi tab cũ đóng là tự vào game
   if (reason === 'duplicate' && hasWebLocksSupport()) {
     startBlockingLockWaiter();
   }
@@ -1447,7 +1447,7 @@ export function startSingleTabLock(): void {
   // Gửi tín hiệu HELLO ngay lập tức để tab đang mở (nếu có) trả lời ALIVE trong < 5ms
   broadcastTabMsg('HELLO');
 
-  // Lớp 3 (Chính — Chuẩn Tiệm Nét Cỏ): navigator.locks Web Locks API
+  // Lớp 3 (Chính): navigator.locks Web Locks API
   if (hasWebLocksSupport()) {
     (async () => {
       // Thử chiếm khóa ngay lập tức (< 2ms nếu không có tab khác)

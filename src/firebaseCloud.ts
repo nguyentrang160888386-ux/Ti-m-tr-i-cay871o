@@ -1989,7 +1989,7 @@ class TtcCloudManager {
           if (u) {
             this.emit();
             try {
-              // Chờ khóa đơn tab cục bộ (navigator.locks) trước khi kết nối phiên chơi & đồng bộ Đám mây (giống Tiệm Nét Cỏ)
+              // Chờ khóa đơn tab cục bộ (navigator.locks) trước khi kết nối phiên chơi & đồng bộ Đám mây
               await waitForTabLockReady().catch(() => false);
               if (isTabLocked() || this.user?.uid !== u.uid) {
                 return;
@@ -11974,7 +11974,7 @@ class TtcCloudManager {
         return;
       }
 
-      // 1. Giống Tiệm Nét Cỏ: kết nối & nhận quyền phiên chơi trên Durable Object TRƯỚC khi đọc bản Cloud
+      // 1. Kết nối & nhận quyền phiên chơi trên Durable Object TRƯỚC khi đọc bản Cloud
       //    (nếu máy kia đang chơi, máy kia sẽ nhận lệnh handoff lưu bản cuối lên Cloud rồi nhả cho máy này)
       const sessionOutcome = await this.claimActiveSession(uid, {
         takeover: true,
@@ -12112,7 +12112,7 @@ class TtcCloudManager {
         return;
       }
 
-      // 4. Giống Tiệm Nét Cỏ: Cloud mới hơn hoặc khác tiệm cũ trên máy -> TỰ ĐỘNG TẢI CLOUD GHI ĐÈ, KHÔNG hiện bảng chọn 2 nút!
+      // 4. Cloud mới hơn hoặc khác tiệm cũ trên máy -> TỰ ĐỘNG TẢI CLOUD GHI ĐÈ, KHÔNG hiện bảng chọn 2 nút!
       const localRevForMsg =
         typeof local.revision === 'number' && local.revision > 0 ? Math.floor(local.revision) : 0;
       const adminSyncRevForMsg =
@@ -13160,7 +13160,7 @@ class TtcCloudManager {
     }
 
     // Kiểm tra Optimistic Concurrency Control (Revision) & Chống lùi cấp độ/tiến trình
-    // Giống Tiệm Nét Cỏ: nếu Cloud đã mới hơn (hoặc có khóa adminSyncRevision) -> tự động tải Cloud về ghi đè!
+    // Nếu Cloud đã mới hơn (hoặc có khóa adminSyncRevision) -> tự động tải Cloud về ghi đè!
     const existingAdminSyncRev =
       typeof existingCloud?.adminSyncRevision === 'number' && existingCloud.adminSyncRevision > 0
         ? Math.floor(existingCloud.adminSyncRevision)
@@ -13245,7 +13245,7 @@ class TtcCloudManager {
       inGuild: Boolean(typeof window !== 'undefined' && (window as any).__TTC_GUILD?.isMember?.()),
     });
 
-    const MAX_SAVE_AUDIT_ATTEMPTS = 3; // Thử tối đa 3 lần (báo thử lại lần 1/2, lần 2/2, đến lần 3 mới tự động khôi phục bản Cloud sạch giống Tiệm Nét Cỏ)
+    const MAX_SAVE_AUDIT_ATTEMPTS = 3; // Thử tối đa 3 lần (báo thử lại lần 1/2, lần 2/2, đến lần 3 mới tự động khôi phục bản Cloud sạch)
     let committedViaWorker = false;
     if (commitRes && commitRes.ok) {
       committedViaWorker = true;
@@ -13312,7 +13312,7 @@ class TtcCloudManager {
       this.saveAuditRejectStreak += 1;
       this.saveAuditTransientRetries = 0;
       const attempt = this.saveAuditRejectStreak;
-      const maxRetriesShown = MAX_SAVE_AUDIT_ATTEMPTS - 1; // Hiển thị (lần 1/2), (lần 2/2) giống Tiệm Nét Cỏ
+      const maxRetriesShown = MAX_SAVE_AUDIT_ATTEMPTS - 1; // Hiển thị (lần 1/2), (lần 2/2)
       const cleanCode =
         (typeof commitRes.cloudSaveCode === 'string' && commitRes.cloudSaveCode) ||
         existingCloud?.saveCode ||

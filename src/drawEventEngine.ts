@@ -1,5 +1,5 @@
 // Bộ điều phối Sự kiện Đuổi Hình Bắt Chữ (22:00) cho Tiệm Bán Trái Cây Sài Gòn
-// Tương thích 100% với draw-v4.js (Launcher) và live-v2.js (Khung sự kiện trực tiếp) của tiemnetco.com
+// Tương thích 100% với draw-v4.js (Launcher) và live-v2.js (Khung sự kiện trực tiếp)
 // Hỗ trợ đồng bộ nhiều người chơi qua Firebase Realtime Database (serverEvent/draw_{day}) + đám đông sôi động
 
 import { getDatabase, ref } from 'firebase/database';

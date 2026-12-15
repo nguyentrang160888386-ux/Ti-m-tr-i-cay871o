@@ -1,6 +1,6 @@
 // ============================================================================
-// HỘI CHỦ TIỆM — PORT 1:1 CHUẨN GIAO DIỆN & LOGIC TIỆM NÉT CỎ (MULTI-GUILD)
-// - Khớp từng thẻ DOM, class CSS, sprite pixel-art và luồng tương tác bản gốc
+// HỘI CHỦ TIỆM — GIAO DIỆN & LOGIC HỘI NHÓM (MULTI-GUILD)
+// - Đồng bộ thẻ DOM, class CSS, sprite pixel-art và luồng tương tác mượt mà
 // - Hỗ trợ đầy đủ đa ngôn ngữ: Tiếng Việt (vi), English (en), Bahasa Indonesia (id)
 // - Mọi người chơi đủ điều kiện đều lập Hội (Cấp 8 + 100.000.000đ) hoặc tìm/vào Hội (Cấp 3 + Ngày 15)
 // - Tối ưu tài nguyên máy chủ: Sharded guild/guilds/{gid} · 0 Firestore reads · Adaptive Backoff
@@ -3172,7 +3172,7 @@ export function renderGuildModal(rt: GuildUIRuntime) {
   };
 
   // ==========================================================================
-  // MULTI-GUILD CREATE FORM (1:1 b1 FROM TIỆM NÉT CỎ)
+  // MULTI-GUILD CREATE FORM
   // ==========================================================================
   const renderCreateForm = () => {
     const cleanName = normalizeGuildName(createForm.name);
@@ -3924,7 +3924,7 @@ export function renderGuildModal(rt: GuildUIRuntime) {
   };
 
   // ==========================================================================
-  // TAB 1: TUẦN (1:1 $n)
+  // TAB 1: TUẦN
   // ==========================================================================
   const renderWeekTab = () => {
     if (!guild || !week || !mine) return null;
@@ -3971,7 +3971,7 @@ export function renderGuildModal(rt: GuildUIRuntime) {
             }),
           ],
         }),
-      // Card 1: Chỉ tiêu tuần (exact $n markup!)
+      // Card 1: Chỉ tiêu tuần
       U('section', {
         class: 'gd-card',
         children: [
@@ -4499,7 +4499,7 @@ export function renderGuildModal(rt: GuildUIRuntime) {
         });
       })(),
 
-      // Card 3: Nhiệm vụ chung cả tuần (4 nhiệm vụ chuẩn bản gốc, thưởng theo quy mô hội)
+      // Card 3: Nhiệm vụ chung cả tuần (4 nhiệm vụ tuần, thưởng theo quy mô hội)
       U('section', {
         class: 'gd-card',
         children: [
@@ -6132,7 +6132,7 @@ export function renderGuildModal(rt: GuildUIRuntime) {
         ],
       });
 
-    // EXACT w1 + F1 Bottom Sheet Drawer (1:1 tiemnetco.com)
+    // Bottom Sheet Drawer kỹ năng & Giờ Vàng
     const renderSkillSheet = () => {
       if (!sheetPerkId) return null;
 
@@ -6382,7 +6382,7 @@ export function renderGuildModal(rt: GuildUIRuntime) {
                           ),
                         }),
                       ],
-              // Chỉ hiện phần Hẹn Giờ Vàng khi đã mở khóa Bậc 1 (1:1 tiemnetco.com: u==="gold" && e>0 ? F1(e) : "")
+              // Chỉ hiện phần Hẹn Giờ Vàng khi đã mở khóa Bậc 1
               goldTier > 0 &&
                 (goldActive || (goldScheduled && goldState)
                   ? U('div', {
@@ -7669,7 +7669,7 @@ export function renderGuildModal(rt: GuildUIRuntime) {
   };
 
   // ==========================================================================
-  // MULTI-GUILD LOBBY / FIND GUILD (1:1 TIỆM NÉT CỎ)
+  // MULTI-GUILD LOBBY / FIND GUILD
   // ==========================================================================
   const renderGateOrJoin = () => {
     const joinCheck = evaluateGuildJoinEligibility(shopLevel, shopDay, isAdmin);
@@ -8318,7 +8318,7 @@ export function renderGuildModal(rt: GuildUIRuntime) {
   };
 
   // ==========================================================================
-  // MODAL GIỚI THIỆU QUỸ & KỸ NĂNG HỘI (4 TRANG — 1:1 BẢN GỐC TIỆM NÉT CỎ)
+  // MODAL GIỚI THIỆU QUỸ & KỸ NĂNG HỘI (4 TRANG)
   // ==========================================================================
   const renderIntroModal = () => {
     if (!showIntroModal) return null;

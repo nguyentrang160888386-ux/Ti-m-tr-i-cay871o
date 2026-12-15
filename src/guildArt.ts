@@ -1,6 +1,6 @@
 // ============================================================================
-// EXACT PIXEL-ART SPRITES & ICONS PORTED 1:1 FROM TIỆM NÉT CỎ
-// - Bitmaps (zi) + iconCanvas (e1) + Chest (_u) + Flag (Qn) + Trophy (Ou) + FrameFlag (on) + Ticket (Ln)
+// PIXEL-ART SPRITES & ICONS — HỘI CHỦ TIỆM
+// - Bitmaps + iconCanvas + Chest + Flag + Trophy + FrameFlag + Ticket
 // ============================================================================
 
 interface PixelBitmap {
@@ -1486,7 +1486,7 @@ export function iconSpriteUrl(name: string, scale = 2): string {
   return url;
 }
 
-// 1. Exact 16x14 Chest sprite (_u from Tiệm Nét Cỏ)
+// 1. 16x14 Chest sprite
 const CHEST_PALETTE: Record<string, { body: string; lite: string; band: string; lock: string }> = {
   bronze: { body: "#a5582a", lite: "#d7894a", band: "#6b3a1c", lock: "#ffe986" },
   silver: { body: "#7f8fa1", lite: "#c8d4df", band: "#4c5866", lock: "#ffe986" },
@@ -1545,7 +1545,7 @@ export function chestSpriteUrl(chestId: string, scale = 3, opened = false): stri
   return url;
 }
 
-// 2. Exact 20x30 Guild Flag banner sprite (Qn from Tiệm Nét Cỏ)
+// 2. 20x30 Guild Flag banner sprite
 export function flagSpriteUrl(color: string, iconName = "crown", scale = 3): string {
   const key = `flag:${color}:${iconName}:${scale}`;
   const hit = DATA_URL_CACHE.get(key);
@@ -1774,7 +1774,7 @@ export function frameFlagUrl(color?: string): string {
   return url;
 }
 
-// 4. Exact 16x16 Trophy sprite (Ou from Tiệm Nét Cỏ)
+// 4. 16x16 Trophy sprite
 const TROPHY_PALETTE = [
   { b: "#e6a400", l: "#ffe066", d: "#8a5a10" },
   { b: "#8fa3b6", l: "#e4eef6", d: "#4c5866" },
@@ -1838,7 +1838,7 @@ export function pxImg(U: any, name: string, scale = 2, className = "pxi", alt = 
   });
 }
 
-// Exact R(scale) pixel ticket icon from Tiệm Nét Cỏ
+// Pixel ticket icon
 export function pxTicket(U: any, scale = 2) {
   return U("img", {
     className: "pxi hcpn",
@@ -1850,7 +1850,7 @@ export function pxTicket(U: any, scale = 2) {
   });
 }
 
-// Exact Kt(scale) guild coin icon (= g("coin", scale)) from Tiệm Nét Cỏ
+// Guild coin icon
 export function pxGuildCoin(U: any, scale = 1) {
   return pxImg(U, "coin", scale, "pxi");
 }

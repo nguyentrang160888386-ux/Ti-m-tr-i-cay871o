@@ -2,7 +2,7 @@
    - Bộ trộn: hiệu ứng → sfxBus, nhạc nền → musicBus → master → limiter → loa. Nhạc tự hạ khi có hiệu ứng lớn.
    - Hiệu ứng: âm mỗi loại có biến thể (lệch cao độ nhẹ) + thời gian chờ riêng + trần 12 tiếng cùng lúc → không ồn, không gắt.
    - Nhạc nền: nhạc lo-fi tự sinh theo nhịp (lên lịch trước ~0,4 s mỗi 120 ms), dừng hẳn khi tắt nhạc / ẩn tab → 0 CPU.
-   - Nhúng trong game Tiệm Nét Cỏ (iframe): báo cho game chủ "đang chơi" để game hạ nhạc/tiếng của mình,
+   - Nhúng trong game chủ (iframe): báo cho game chủ "đang chơi" để game hạ nhạc/tiếng của mình,
      và theo cài đặt âm thanh của game chủ gửi xuống. Giao thức ở arcade/host-bridge.js.
    API cũ giữ nguyên: Sfx.place/tick/click/start/win/lose/pop/night/day, Sfx.mute, Sfx.setMute(). */
 (function (root) {

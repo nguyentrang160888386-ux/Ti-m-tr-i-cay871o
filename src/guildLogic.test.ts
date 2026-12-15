@@ -383,7 +383,7 @@ test('generateGuildDailyTasks and computeGuildDailyMetricDeltas produce determin
   assert.equal(deltas.goodDays, 1);
 });
 
-test('Golden Hour 10 tiers (1:1 tiemnetco.com), Tier 1 unlock requirement, and 20:00/21:00 VN evening slots', () => {
+test('Golden Hour 10 tiers, Tier 1 unlock requirement, and 20:00/21:00 VN evening slots', () => {
   assert.equal(GUILD_GOLD_TIERS.length, 10);
   assert.equal(getGuildGoldTierSpec(1).cost, 600);
   assert.equal(getGuildGoldTierSpec(1).cdHours, 48);

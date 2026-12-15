@@ -18,7 +18,7 @@ const LOBBY_LEAD_MS = 10 * 60000; // 19:50
 const WINDOW_BEFORE_MS = 15 * 60000;
 const WINDOW_AFTER_MS = 25 * 60000;
 
-// Định mức thưởng chuẩn theo bản gốc tiemnetco.com, quy đổi sang đơn vị Fruit 🍓 của Tiệm Bán Trái Cây Sài Gòn
+// Định mức thưởng chuẩn quy đổi sang đơn vị Fruit 🍓 của Tiệm Bán Trái Cây Sài Gòn
 const PLACE_BASE = [800, 300, 150, 100, 80];
 const REWARD_PLACES = 5;
 const CONSOLATION = 60;

@@ -2625,7 +2625,7 @@ function auditSaveCommit(
     };
   }
 
-  // 1B. Kiểm tra sổ cái Nhà & Mèo giống Tiệm Nét Cỏ (tương thích hoàn toàn với bản lưu cũ)
+  // 1B. Kiểm tra sổ cái Nhà & Mèo (tương thích hoàn toàn với bản lưu cũ)
   const baseHrwToday = baseSnap && baseSnap.hrwDay === nextSnap.hrwDay ? (baseSnap.hrwToday || 0) : 0;
   if (nextSnap.hrwToday > Math.max(500, baseHrwToday)) {
     return {
@@ -3206,7 +3206,7 @@ async function handleSaveCommit(request, env, user, ctx) {
 }
 
 // ============================================================================
-// 0.45 HOUSE BLUEPRINT PULL APIs (/api/house/state & /api/house/pull — Chuẩn Tiệm Nét Cỏ)
+// 0.45 HOUSE BLUEPRINT PULL APIs (/api/house/state & /api/house/pull)
 // ============================================================================
 
 async function handleHouseState(request, env, user) {
@@ -12739,7 +12739,7 @@ export class PlaySessionDO {
 }
 
 // ============================================================================
-// HỘI NHÓM CỘNG ĐỒNG (MULTI-GUILD — CHUẨN TIỆM NÉT CỎ · SHARDED PER-GUILD)
+// HỘI NHÓM CỘNG ĐỒNG (MULTI-GUILD · SHARDED PER-GUILD)
 // Mọi người chơi đủ điều kiện đều lập/tìm/tham gia Hội · 0 Firestore reads
 // Tối ưu băng thông lâu dài: tách nhánh guild/guilds/{gid} + guild/directory + Edge/RAM cache
 // ============================================================================
@@ -18003,7 +18003,7 @@ export default {
         return await handleSaveCommit(request, env, user, ctx);
       }
 
-      // House Blueprint Pull (Chuẩn Tiệm Nét Cỏ)
+      // House Blueprint Pull
       if (path === '/api/house/state' && method === 'GET') {
         return await handleHouseState(request, env, user);
       }
@@ -18094,7 +18094,7 @@ export default {
       if (path === '/api/temple/secrets/claim' && method === 'POST') return await handleTempleClaimSecret(request, env, user, ctx);
       if (path === '/api/temple/board' && method === 'GET') return await handleTempleBoard(request, env, user, ctx);
 
-      // Hội Nhóm Cộng Đồng (Multi-Guild — Chuẩn Tiệm Nét Cỏ)
+      // Hội Nhóm Cộng Đồng (Multi-Guild)
       if (path === '/api/guild/state' && method === 'GET') return await handleGuildState(request, env, user, ctx);
       if (path === '/api/guild/list' && method === 'GET') return await handleGuildList(request, env, user, ctx);
       if (path === '/api/guild/create' && method === 'POST') return await handleGuildCreate(request, env, user, ctx);

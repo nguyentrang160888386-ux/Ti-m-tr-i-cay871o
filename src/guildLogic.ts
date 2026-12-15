@@ -1,6 +1,6 @@
 // ============================================================================
 // HỘI CHỦ TIỆM (MULTI-GUILD) — SHARED CONFIG & PURE LOGIC
-// Mô hình Nhiều Hội chuẩn Tiệm Nét Cỏ · Phân mảnh theo từng Hội · 0 Firestore reads
+// Mô hình Nhiều Hội · Phân mảnh theo từng Hội · 0 Firestore reads
 // ============================================================================
 
 export const GUILD_MIN_LEVEL = 3;
@@ -342,7 +342,7 @@ export interface GuildGoldTierSpec {
   durMin: number;
 }
 
-// 10 bậc Giờ Vàng Hội — chuẩn 1:1 theo bản gốc tiemnetco.com
+// 10 bậc Giờ Vàng Hội
 export const GUILD_GOLD_TIERS: readonly GuildGoldTierSpec[] = [
   { tier: 1, cost: 600, cdHours: 48, customersPct: 6, tipPct: 3, durMin: 60 },
   { tier: 2, cost: 700, cdHours: 42, customersPct: 9, tipPct: 4, durMin: 60 },
@@ -628,7 +628,7 @@ export function getGuildPerkBuildMins(perkId: GuildPerkId, currentTier: number):
 
 // ============================================================================
 // 6 NHIỆM VỤ CHƠI GAME HẰNG NGÀY (2 Dễ · 2 Vừa · 1 Khó · 1 Rất khó)
-// Sinh tất định theo `${vnDayKey}:${uid}` giống bản gốc Tiệm Nét Cỏ
+// Sinh tất định theo `${vnDayKey}:${uid}`
 // ============================================================================
 
 export const GUILD_DAILY_TASK_PTS: Record<GuildDailyTaskKind, number> = {
@@ -760,7 +760,7 @@ export interface GuildShopItemDef {
 }
 
 export const GUILD_SHOP_ITEMS: readonly GuildShopItemDef[] = [
-  // 5 Đồ Khoe chính chuẩn bản gốc (mở dần theo cấp Hội 2 · 3 · 4 · 5 · 8)
+  // 5 Đồ Khoe chính (mở dần theo cấp Hội 2 · 3 · 4 · 5 · 8)
   {
     id: 'frame_guild',
     kind: 'frame',
@@ -1166,7 +1166,7 @@ export function computePerkCancelRefund(
  * Kiểm tra điều kiện hưởng Buff Hội từ tuần thứ 2 trở đi:
  * - Admin luôn được hưởng buff (miễn kiểm tra).
  * - Thành viên mới gia nhập trong tuần này hoặc tuần trước (joinedAt > đầu tuần trước): hưởng buff ngay lập tức.
- * - Từ tuần thứ 2 trở đi: cần đạt >= 150 điểm ở tuần trước (đúng chuẩn chống ăn ké của bản gốc).
+ * - Từ tuần thứ 2 trở đi: cần đạt >= 150 điểm ở tuần trước (chống ăn ké).
  */
 export function evaluateGuildBuffEligibility(params: {
   joinedAt?: number;
@@ -1190,7 +1190,7 @@ export function evaluateGuildBuffEligibility(params: {
 
 /**
  * Tạo danh sách khung giờ vàng buổi tối (20:00 / 21:00 giờ VN) cách hiện tại 2h..48h
- * giống cơ chế hẹn Giờ Vàng bản gốc Tiệm Nét Cỏ.
+ * theo cơ chế hẹn Giờ Vàng Hội.
  */
 export interface GuildGoldSlotOption {
   startAt: number;
@@ -1899,7 +1899,7 @@ export function canEarnPointsInGuildThisWeek(params: {
 }
 
 /**
- * Thứ tự xét hạng BXH Hội chuẩn bản gốc:
+ * Thứ tự xét hạng BXH Hội:
  * 1) Điểm BXH (`rankPts` giảm dần)
  * 2) Tổng EXP Hội (`xp` giảm dần)
  * 3) Thành lập sớm hơn (`createdAt` tăng dần)
@@ -1962,7 +1962,7 @@ export function findGuildRankTitleDef(titleId: string): GuildRankTitleDef | null
 
 /**
  * Lịch tự lưu cuối ngày cho thành viên Hội (khung ngẫu nhiên 23:50:00 – 23:58:30 giờ VN)
- * giống hệt thuật toán `Ae()` của Tiệm Nét Cỏ để chốt điểm ngày vào server trước khi qua ngày mới.
+ * để chốt điểm ngày vào server trước khi qua ngày mới.
  */
 export function getLateNightGuildSaveDelayMs(
   nowMs: number,

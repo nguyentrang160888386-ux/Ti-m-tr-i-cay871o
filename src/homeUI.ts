@@ -1,4 +1,4 @@
-// Hệ Thống Khu Đất & Nhà Riêng 100 Cấp (Authentic Tiệm Nét Cỏ House & Lot System integrated into Tiệm Trái Cây)
+// Hệ Thống Khu Đất & Nhà Riêng 100 Cấp — Tiệm Bán Trái Cây Sài Gòn
 // Kết nối trực tiếp với V.state (tiền, danh tiếng/uy tín, ngày, cấp tiệm) và V.state.meta.home (Cloud Save & Local Save).
 
 import { getInternalGameV, reportClientTamperSignal } from './antiCheat';
@@ -188,7 +188,7 @@ export function computeHomeMetrics(_st: HomeState, _curDay: number) {
 }
 
 // ============================================================================
-// CẦU NỐI HỆ THỐNG KHU ĐẤT & NHÀ 100 CẤP (CHUẨN 100% TIỆM NÉT CỎ)
+// CẦU NỐI HỆ THỐNG KHU ĐẤT & NHÀ 100 CẤP (TIỆM BÁN TRÁI CÂY SÀI GÒN)
 // ============================================================================
 
 const LOT_W_LOGICAL = 220;
