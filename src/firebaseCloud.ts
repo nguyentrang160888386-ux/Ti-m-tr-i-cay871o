@@ -63,10 +63,22 @@ import {
   setAdminSession,
   setAdminSessionChangeListener,
   storeLixiFromNoticeApi,
+  submitFeedbackReportApi,
   syncCoupleStateApi,
   syncGlobalLeaderboardApi,
   updateLeaderboardAvatarApi,
 } from './workerApi';
+import {
+  type FeedbackCategory,
+  FEEDBACK_COOLDOWN_MS,
+  FEEDBACK_MAX_IMAGES,
+  FEEDBACK_MAX_MSG_LEN,
+  FEEDBACK_MAX_SHOP_LEN,
+  FEEDBACK_MAX_SINGLE_IMAGE_BYTES,
+  FEEDBACK_MAX_TOTAL_IMAGE_BYTES,
+  mapFeedbackWorkerErrorToReason,
+  normalizeFeedbackCategory,
+} from './feedbackLogic';
 import {
   formatAdminSessionRemaining,
   isStrictAdminIdentity,
@@ -10827,7 +10839,7 @@ class TtcCloudManager {
         .replace(/[^a-zA-Z0-9_-]+/g, '_')
         .slice(0, 40) || 'screenshot';
 
-    const maxBytes = 4.5 * 1024 * 1024;
+    const maxBytes = Math.min(FEEDBACK_MAX_SINGLE_IMAGE_BYTES, Math.floor(1.8 * 1024 * 1024));
     const objUrl = URL.createObjectURL(file);
     try {
       const img = await new Promise<HTMLImageElement>((resolve, reject) => {
@@ -10857,19 +10869,25 @@ class TtcCloudManager {
       ctx.drawImage(img, 0, 0, dstW, dstH);
 
       let blob = await new Promise<Blob | null>((resolve) =>
-        canvas.toBlob((b) => resolve(b), 'image/jpeg', 0.82),
+        canvas.toBlob((b) => resolve(b), 'image/jpeg', 0.8),
       );
-      if (blob && blob.size > 1.5 * 1024 * 1024) {
+      if (blob && blob.size > 1.2 * 1024 * 1024) {
         const lighter = await new Promise<Blob | null>((resolve) =>
-          canvas.toBlob((b) => resolve(b), 'image/jpeg', 0.68),
+          canvas.toBlob((b) => resolve(b), 'image/jpeg', 0.65),
         );
         if (lighter && lighter.size < blob.size) blob = lighter;
+      }
+      if (blob && blob.size > maxBytes) {
+        const lightest = await new Promise<Blob | null>((resolve) =>
+          canvas.toBlob((b) => resolve(b), 'image/jpeg', 0.5),
+        );
+        if (lightest && lightest.size < blob.size) blob = lightest;
       }
       if (!blob) {
         throw new Error('TO_BLOB_FAIL');
       }
       if (
-        file.size <= 600 * 1024 &&
+        file.size <= 500 * 1024 &&
         /^image\/(jpeg|png|webp|gif)$/i.test(file.type || '') &&
         file.size < blob.size
       ) {
@@ -10890,7 +10908,7 @@ class TtcCloudManager {
         sizeKB: Math.max(1, Math.round(blob.size / 1024)),
       };
     } catch {
-      if (file.size <= maxBytes && /^image\/(jpeg|png|webp|gif|heic|heif)$/i.test(file.type || '')) {
+      if (file.size <= maxBytes && /^image\/(jpeg|png|webp|gif)$/i.test(file.type || '')) {
         return {
           ok: true,
           blob: file,
@@ -10910,46 +10928,79 @@ class TtcCloudManager {
     shopName: string,
     message: string,
     extra?: {
+      category?: FeedbackCategory;
       day?: number;
       money?: string;
       level?: number;
+      reputation?: number;
+      fruit?: number;
+      bankDeposit?: string;
+      phase?: string;
+      branch?: string;
+      guild?: string;
       lang?: string;
       screen?: string;
+      attachments?: Array<{ blob: Blob | File; fileName?: string }>;
       attachment?: Blob | File | null;
       attachmentName?: string;
     },
-  ): Promise<{ ok: boolean; reason?: string }> {
-    const cleanShop = (shopName || '').trim().slice(0, 80) || 'Chưa đặt tên tiệm';
-    const cleanMsg = (message || '').trim().slice(0, 1500);
+  ): Promise<{ ok: boolean; reason?: string; ticketId?: string }> {
+    const cleanShop = (shopName || '').trim().slice(0, FEEDBACK_MAX_SHOP_LEN) || 'Chưa đặt tên tiệm';
+    const cleanMsg = (message || '').trim().slice(0, FEEDBACK_MAX_MSG_LEN);
+    const category = normalizeFeedbackCategory(extra?.category);
     if (!cleanMsg) {
       return { ok: false, reason: 'empty' };
     }
-    if (Date.now() - this.lastFeedbackSentAt < 20000) {
+    if (Date.now() - this.lastFeedbackSentAt < FEEDBACK_COOLDOWN_MS) {
       return { ok: false, reason: 'cooldown' };
     }
-    if (extra?.attachment && extra.attachment.size > 5 * 1024 * 1024) {
-      return { ok: false, reason: 'file_too_large' };
+    const rawList: Array<{ blob: Blob | File; fileName?: string }> =
+      Array.isArray(extra?.attachments) && extra.attachments.length > 0
+        ? extra.attachments.filter((x) => x && x.blob && x.blob.size > 0)
+        : extra?.attachment && extra.attachment.size > 0
+          ? [{ blob: extra.attachment, fileName: extra.attachmentName || 'screenshot.jpg' }]
+          : [];
+    if (rawList.length > FEEDBACK_MAX_IMAGES) {
+      return { ok: false, reason: 'too_many_files' };
+    }
+    let totalBytes = 0;
+    for (const item of rawList) {
+      if (item.blob.size > FEEDBACK_MAX_SINGLE_IMAGE_BYTES) {
+        return { ok: false, reason: 'file_too_large' };
+      }
+      totalBytes += item.blob.size;
+      if (totalBytes > FEEDBACK_MAX_TOTAL_IMAGE_BYTES) {
+        return { ok: false, reason: 'file_too_large' };
+      }
     }
     try {
-      const dest = _V_ARR
-        .map((b, i) => String.fromCharCode(b ^ ((0x73 + i * 13) & 0xff)))
-        .join('');
-      const progressStr =
-        extra && extra.day
-          ? `Ngày ${extra.day} · ${extra.money || '0đ'} · Cấp ${extra.level || 1}`
-          : 'Ở màn hình chính / Chưa mở tiệm';
+      const progressParts: string[] = [];
+      if (extra && extra.day) {
+        progressParts.push(`Ngày ${extra.day}`);
+        progressParts.push(`Cấp ${extra.level || 1}`);
+        if (typeof extra.reputation === 'number' && Number.isFinite(extra.reputation)) {
+          progressParts.push(`Uy tín ${Math.round(extra.reputation)}`);
+        }
+      }
+      const progressStr = progressParts.length > 0 ? progressParts.join(' · ') : 'Ở màn hình chính / Chưa mở tiệm';
+
+      const assetParts: string[] = [];
+      if (extra?.money) assetParts.push(`Tiền mặt: ${extra.money}`);
+      if (extra?.bankDeposit) assetParts.push(`Tiết kiệm: ${extra.bankDeposit}`);
+      if (typeof extra?.fruit === 'number' && Number.isFinite(extra.fruit)) {
+        assetParts.push(`Vé Fruit: ${Math.max(0, Math.floor(extra.fruit)).toLocaleString('vi-VN')}`);
+      }
+      const assetsStr = assetParts.join(' · ');
+
+      const guildParts: string[] = [];
+      if (extra?.guild) guildParts.push(`Hội ${extra.guild}`);
+      if (extra?.branch) guildParts.push(extra.branch);
+      const guildStr = guildParts.join(' · ');
+
       let localOwnerUid = '';
       try {
         localOwnerUid = this.bridge?.getLocalExport?.()?.ownerUid || '';
       } catch {}
-      const playerUid = this.user?.uid
-        ? this.user.uid
-        : localOwnerUid
-          ? `${localOwnerUid} (Lưu trên máy, đang đăng xuất)`
-          : 'Chưa đăng nhập (Khách)';
-      const accountStr = this.user
-        ? `${this.user.displayName || 'Người chơi'} (${this.user.email || 'Không có email'}) · UID: ${this.user.uid}`
-        : 'Chưa đăng nhập Google';
 
       const screenStr =
         extra?.screen ||
@@ -10960,96 +11011,33 @@ class TtcCloudManager {
         .filter(Boolean)
         .join(' · ');
 
-      const playerLocation = await this.detectPlayerLocation();
-      const sentAtStr =
-        new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }) + ' (Giờ VN)';
+      let tzStr = '';
+      try {
+        tzStr = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+      } catch {}
       const uaStr = typeof navigator !== 'undefined' ? navigator.userAgent.slice(0, 200) : '';
 
-      if (extra?.attachment) {
-        const fd = new FormData();
-        fd.append('_subject', `[Tiệm Trái Cây] Báo lỗi / Góp ý từ tiệm: ${cleanShop}`);
-        fd.append('_template', 'table');
-        fd.append('_captcha', 'false');
-        if (typeof window !== 'undefined' && window.location?.href) {
-          fd.append('_url', window.location.href);
-        }
-        fd.append('Tên tiệm', cleanShop);
-        fd.append('UID người chơi', playerUid);
-        fd.append('Lời nhắn', cleanMsg);
-        fd.append('Tiến trình tiệm', progressStr);
-        if (envStr) fd.append('Ngôn ngữ - Màn hình', envStr);
-        fd.append('Tài khoản Google', accountStr);
-        fd.append('Vị trí người chơi', playerLocation);
-        fd.append('Thời gian gửi', sentAtStr);
-        fd.append('Thiết bị', uaStr);
-        const safeName =
-          (extra.attachmentName || 'screenshot.jpg')
-            .replace(/[^\w.\-]+/g, '_')
-            .slice(0, 80) || 'screenshot.jpg';
-        let fileToSend: Blob = extra.attachment;
-        try {
-          if (!(extra.attachment instanceof File)) {
-            fileToSend = new File([extra.attachment], safeName, {
-              type: extra.attachment.type || 'image/jpeg',
-            });
-          }
-        } catch {}
-        fd.append('attachment', fileToSend, safeName);
-
-        const res = await fetch(`https://formsubmit.co/${encodeURIComponent(dest)}`, {
-          method: 'POST',
-          body: fd,
-        });
-        if (!res.ok) {
-          return { ok: false, reason: 'network' };
-        }
-        try {
-          const html = await res.text();
-          if (
-            /This form needs Activation|open this page through a web server|unable to submit|g-recaptcha|not a robot|verify you are/i.test(
-              html,
-            )
-          ) {
-            return { ok: false, reason: 'network' };
-          }
-        } catch {}
-        this.lastFeedbackSentAt = Date.now();
-        return { ok: true };
-      }
-
-      const payload: Record<string, string> = {
-        _subject: `[Tiệm Trái Cây] Báo lỗi / Góp ý từ tiệm: ${cleanShop}`,
-        _template: 'table',
-        _captcha: 'false',
-        'Tên tiệm': cleanShop,
-        'UID người chơi': playerUid,
-        'Lời nhắn / Báo lỗi': cleanMsg,
-        'Tiến trình tiệm': progressStr,
-        ...(envStr ? { 'Ngôn ngữ & Màn hình': envStr } : {}),
-        'Tài khoản Google': accountStr,
-        'Vị trí người chơi': playerLocation,
-        'Thời gian gửi': sentAtStr,
-        'Thiết bị / Trình duyệt': uaStr,
-      };
-      const res = await fetch(`https://formsubmit.co/ajax/${encodeURIComponent(dest)}`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Accept: 'application/json',
-        },
-        body: JSON.stringify(payload),
+      const res = await submitFeedbackReportApi({
+        category,
+        shopName: cleanShop,
+        message: cleanMsg,
+        progress: progressStr,
+        assets: assetsStr,
+        guild: guildStr,
+        phase: extra?.phase || '',
+        env: envStr,
+        localOwnerUid,
+        displayName: this.user?.displayName || '',
+        tz: tzStr,
+        ua: uaStr,
+        attachments: rawList,
       });
-      if (!res.ok) {
-        return { ok: false, reason: 'network' };
+
+      if (res?.ok) {
+        this.lastFeedbackSentAt = Date.now();
+        return { ok: true, ticketId: typeof res.ticketId === 'string' ? res.ticketId : undefined };
       }
-      try {
-        const json = await res.json();
-        if (json && (json.success === false || json.success === 'false')) {
-          return { ok: false, reason: 'network' };
-        }
-      } catch {}
-      this.lastFeedbackSentAt = Date.now();
-      return { ok: true };
+      return { ok: false, reason: mapFeedbackWorkerErrorToReason(res) };
     } catch {
       return { ok: false, reason: 'network' };
     }

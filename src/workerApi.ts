@@ -2153,6 +2153,161 @@ export async function guildChatPostApi(payload: {
   });
 }
 
+export interface FeedbackAttachmentInput {
+  blob: Blob | File;
+  fileName?: string;
+}
+
+export interface FeedbackSubmitPayload {
+  category?: 'bug' | 'suggestion' | 'account';
+  shopName: string;
+  message: string;
+  progress?: string;
+  assets?: string;
+  guild?: string;
+  phase?: string;
+  env?: string;
+  localOwnerUid?: string;
+  displayName?: string;
+  tz?: string;
+  ua?: string;
+  attachments?: FeedbackAttachmentInput[];
+  /** @deprecated use attachments */
+  attachment?: Blob | File | null;
+  /** @deprecated use attachments */
+  attachmentName?: string;
+}
+
+export async function submitFeedbackReportApi(
+  payload: FeedbackSubmitPayload,
+): Promise<WorkerBaseResponse & { ticketId?: string; attachments?: number }> {
+  const fileList: FeedbackAttachmentInput[] =
+    Array.isArray(payload.attachments) && payload.attachments.length > 0
+      ? payload.attachments.filter((x) => x && x.blob && x.blob.size > 0)
+      : payload.attachment && payload.attachment.size > 0
+        ? [{ blob: payload.attachment, fileName: payload.attachmentName || 'screenshot.jpg' }]
+        : [];
+  const timeoutMs = fileList.length > 0 ? 30000 : 15000;
+  const token = await getFirebaseIdToken(false);
+
+  const sendOnce = async (authToken: string): Promise<Response> => {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+    try {
+      const headers: Record<string, string> = {};
+      if (authToken) {
+        headers.Authorization = `Bearer ${authToken}`;
+      }
+
+      if (fileList.length > 0) {
+        const fd = new FormData();
+        fd.append('category', payload.category || 'bug');
+        fd.append('shopName', payload.shopName || '');
+        fd.append('message', payload.message || '');
+        if (payload.progress) fd.append('progress', payload.progress);
+        if (payload.assets) fd.append('assets', payload.assets);
+        if (payload.guild) fd.append('guild', payload.guild);
+        if (payload.phase) fd.append('phase', payload.phase);
+        if (payload.env) fd.append('env', payload.env);
+        if (payload.localOwnerUid) fd.append('localOwnerUid', payload.localOwnerUid);
+        if (payload.displayName) fd.append('displayName', payload.displayName);
+        if (payload.tz) fd.append('tz', payload.tz);
+        if (payload.ua) fd.append('ua', payload.ua);
+
+        const safeNames: string[] = [];
+        for (let i = 0; i < fileList.length; i++) {
+          const item = fileList[i];
+          const safeName =
+            (item.fileName || `screenshot_${i + 1}.jpg`)
+              .replace(/[^\w.-]+/g, '_')
+              .slice(0, 64) || `screenshot_${i + 1}.jpg`;
+          safeNames.push(safeName);
+          fd.append('attachment', item.blob, safeName);
+        }
+        fd.append('attachmentNames', JSON.stringify(safeNames));
+
+        return await fetch(`${WORKER_API_BASE}/api/feedback`, {
+          method: 'POST',
+          headers,
+          body: fd,
+          signal: ctrl.signal,
+        });
+      }
+
+      headers['Content-Type'] = 'application/json';
+      return await fetch(`${WORKER_API_BASE}/api/feedback`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          category: payload.category || 'bug',
+          shopName: payload.shopName || '',
+          message: payload.message || '',
+          progress: payload.progress || '',
+          assets: payload.assets || '',
+          guild: payload.guild || '',
+          phase: payload.phase || '',
+          env: payload.env || '',
+          localOwnerUid: payload.localOwnerUid || '',
+          displayName: payload.displayName || '',
+          tz: payload.tz || '',
+          ua: payload.ua || '',
+        }),
+        signal: ctrl.signal,
+      });
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
+  try {
+    let res = await sendOnce(token);
+    if (res.status === 401 && token) {
+      const freshToken = await getFirebaseIdToken(true);
+      if (freshToken && freshToken !== token) {
+        res = await sendOnce(freshToken);
+      }
+    }
+    try {
+      TrustedClock.syncHeader(res.headers.get('date'), res.headers.get('x-server-time'));
+    } catch {}
+
+    let data: any = null;
+    try {
+      data = await res.json();
+    } catch {
+      data = null;
+    }
+
+    if (res.status === 429) {
+      return {
+        ok: false,
+        httpStatus: 429,
+        code: (data && data.code) || 'RATE_LIMITED',
+        error: (data && data.error) || 'Bạn vừa gửi rồi, vui lòng đợi một lát nha!',
+      };
+    }
+    if (!res.ok) {
+      return {
+        ok: false,
+        httpStatus: res.status,
+        code: (data && data.code) || 'HTTP_ERROR',
+        error: (data && data.error) || `HTTP ${res.status}`,
+      };
+    }
+    if (data && typeof data === 'object') {
+      return { ok: Boolean(data.ok), ...data, httpStatus: res.status };
+    }
+    return { ok: true, httpStatus: res.status };
+  } catch (err: any) {
+    const isAbort = err?.name === 'AbortError';
+    return {
+      ok: false,
+      code: isAbort ? 'TIMEOUT' : 'NETWORK_ERROR',
+      error: isAbort ? 'Kết nối quá thời gian, vui lòng thử lại!' : 'Lỗi kết nối mạng.',
+    };
+  }
+}
+
 
 
 
