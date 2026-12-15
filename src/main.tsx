@@ -18,5 +18,9 @@ import './gameplayTutorial';
 import './activeBuffsUI';
 import './xmasEventUI';
 import './adminInspectUI';
+import * as taxEnforcementLogic from './taxEnforcementLogic';
+if (typeof window !== 'undefined') {
+  (window as any).__TTC_TAX_ENFORCE = taxEnforcementLogic;
+}
 import './comboAAddon.js';
 import './game.js';
