@@ -19117,11 +19117,219 @@ function buildDiscordSoiCandidatesPayloadSrv(query, candidates, nowMs) {
   };
 }
 
+const SOI_PET_NAME_MAP_SRV = {
+  cat: 'Mèo Mướp',
+  meo_muop: 'Mèo Mướp',
+  shiba: 'Bé Shiba',
+};
+
+const SOI_UNIT_NAME_MAP_SRV = {
+  main: 'Tiệm chính',
+  branch2: 'Chi nhánh 2',
+  xuong: 'Xưởng chế biến',
+  vua: 'Vựa trái cây đêm',
+};
+
+const SOI_DISTRICT_NAME_MAP_SRV = {
+  q1: 'Quận 1 (Mặt tiền trung tâm)',
+  q10: 'Quận 10 (Khu sinh viên)',
+  q5: 'Quận 5 (Phố chợ sầm uất)',
+};
+
+const SOI_EQUIP_NAME_MAP_SRV = {
+  dao_got_xin: 'Dao gọt xịn',
+  dao_chef: 'Dao Chef Nhật',
+  may_cat_trai_cay: 'Máy cắt trái cây',
+  may_xay_sinh_to: 'Máy xay sinh tố',
+  may_xay_cong_nghiep: 'Máy xay công nghiệp',
+  may_ep_cham: 'Máy ép chậm',
+  may_ep_cong_suat_lon: 'Máy ép công suất lớn',
+  tu_mat_trung_bay: 'Tủ mát trưng bày',
+  tu_mat_doi: 'Tủ mát đôi',
+  quay_topping: 'Quầy Topping',
+  bang_hieu_den_led: 'Bảng hiệu đèn LED',
+  loa_keo_quang_cao: 'Loa kéo quảng cáo',
+  quat_hoi_nuoc: 'Quạt hơi nước',
+  may_lanh: 'Máy lạnh',
+  may_bao_da: 'Máy bào đá',
+  may_bao_da_tu_dong: 'Máy bào đá tự động',
+  may_lam_kem_dua: 'Máy làm kem dừa',
+  may_say_trai_cay: 'Máy sấy trái cây',
+  may_ep_mia: 'Máy ép mía',
+  may_ep_mia_sieu_toc: 'Máy ép mía siêu tốc',
+  may_pos_tinh_tien: 'Máy POS tính tiền',
+  may_in_tem_dan: 'Máy in tem dán',
+  may_dong_nap_ly: 'Máy đóng nắp ly',
+  xe_day_giao_hang: 'Xe đẩy giao hàng',
+  bo_ban_ghe_go: 'Bộ bàn ghế gỗ',
+  bo_ban_ghe_sofa: 'Bộ bàn ghế Sofa',
+  dan_den_trang_tri: 'Dàn đèn trang trí',
+  cay_xanh_phong_thuy: 'Cây xanh phong thủy',
+  camera_an_ninh: 'Camera an ninh',
+  wifi_mien_phi: 'Wifi miễn phí',
+};
+
+const SOI_ORCHARD_NAME_MAP_SRV = {
+  cai_be: 'Vườn Xoài Cát Cái Bè',
+  ben_tre: 'Vườn Dừa Xiêm Bến Tre',
+  vinh_long: 'Vườn Bưởi Năm Roi Vĩnh Long',
+  lai_vung: 'Vườn Quýt Hồng Lai Vung',
+  long_khanh: 'Vườn Chôm Chôm Long Khánh',
+  cai_mon: 'Vườn Sầu Riêng Cái Mơn',
+  da_lat: 'Vườn Dâu Tây Đà Lạt',
+  phan_thiet: 'Vườn Thanh Long Phan Thiết',
+};
+
+const SOI_GENERATOR_NAME_MAP_SRV = {
+  gen_mini: 'Máy phát Mini',
+  gen_2kw: 'Máy phát 2kW',
+  gen_5kw: 'Máy phát 5kW',
+  gen_ind: 'Máy phát 15kW',
+  gen_15kw: 'Máy phát 15kW',
+  gen_solar: 'Điện mặt trời + Pin',
+};
+
+const SOI_RING_NAME_MAP_SRV = {
+  ring_co_la: 'Nhẫn Cỏ Lá',
+  ring_bac: 'Nhẫn Bạc Ánh Trăng',
+  ring_vang: 'Nhẫn Vàng Sơn Thủy',
+  ring_kim_cuong: 'Nhẫn Kim Cương Vĩnh Cửu',
+  ring_phuong_hoang: 'Nhẫn Phượng Hoàng Lửa',
+};
+
+const SOI_FRUIT_NAME_MAP_SRV = {
+  dua_hau: 'Dưa hấu',
+  xoai: 'Xoài',
+  oi: 'Ổi',
+  coc: 'Cóc',
+  thom: 'Thơm',
+  chuoi: 'Chuối',
+  cam: 'Cam',
+  buoi: 'Bưởi',
+  thanh_long: 'Thanh long',
+  nhan: 'Nhãn',
+  vai: 'Vải',
+  chom_chom: 'Chôm chôm',
+  mang_cut: 'Măng cụt',
+  sau_rieng: 'Sầu riêng',
+  dau_tay: 'Dâu tây',
+  bo: 'Bơ',
+  dua_xiem: 'Dừa xiêm',
+  mit: 'Mít',
+  vua_sua: 'Vú sữa',
+  vu_sua: 'Vú sữa',
+  nho: 'Nho',
+  tao: 'Táo',
+  le: 'Lê',
+  kiwi: 'Kiwi',
+  viet_quat: 'Việt quất',
+  cherry: 'Cherry',
+  luu: 'Lựu',
+  hong_gion: 'Hồng giòn',
+  quyt: 'Quýt',
+  chanh_day: 'Chanh dây',
+  mang_cau: 'Mãng cầu',
+  du_du: 'Đu đủ',
+  sapoche: 'Sapôchê',
+  mia: 'Mía',
+};
+
+function fmtSoiIntSrv(n) {
+  const v = Number(n);
+  if (!Number.isFinite(v)) return '0';
+  return Math.round(v).toLocaleString('vi-VN');
+}
+
+function fmtSoiFracSrv(n) {
+  const v = Number(n);
+  if (!Number.isFinite(v) || v <= 0) return '0';
+  return (Math.round(v * 100) / 100).toLocaleString('vi-VN');
+}
+
+function fmtSoiDurationSrv(secRaw) {
+  const sec = Math.max(0, Math.floor(Number(secRaw) || 0));
+  if (sec <= 0) return '0 phút';
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  if (h > 0) return `${h}g ${m}p`;
+  return `${m}p ${sec % 60}s`;
+}
+
+function fmtSoiTimeMsSrv(msRaw) {
+  const n = Number(msRaw) || 0;
+  if (n <= 0) return 'Chưa có';
+  try {
+    return new Date(n).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour12: false });
+  } catch {
+    return String(n);
+  }
+}
+
+function measureDiscordEmbedsTotalCharsSrv(embeds) {
+  let total = 0;
+  for (const emb of embeds || []) {
+    if (!emb || typeof emb !== 'object') continue;
+    total += String(emb.title || '').length;
+    total += String(emb.description || '').length;
+    total += String(emb.author?.name || '').length;
+    total += String(emb.footer?.text || '').length;
+    if (Array.isArray(emb.fields)) {
+      for (const f of emb.fields) {
+        total += String(f?.name || '').length;
+        total += String(f?.value || '').length;
+      }
+    }
+  }
+  return total;
+}
+
+function enforceDiscordEmbedsBudgetSrv(embeds, maxTotalChars = 5600) {
+  const list = (Array.isArray(embeds) ? embeds : []).slice(0, 10);
+  for (const emb of list) {
+    if (emb.author?.name) emb.author.name = clampDiscordFieldSrv(emb.author.name, 240);
+    if (emb.title) emb.title = clampDiscordFieldSrv(emb.title, 240);
+    if (emb.description) emb.description = clampDiscordFieldSrv(emb.description, 3500);
+    if (emb.footer?.text) emb.footer.text = clampDiscordFieldSrv(emb.footer.text, 200);
+    if (Array.isArray(emb.fields)) {
+      emb.fields = emb.fields.slice(0, 25).map((f) => ({
+        name: clampDiscordFieldSrv(f?.name || '•', 200) || '•',
+        value: clampDiscordFieldSrv(f?.value || '—', 950) || '—',
+        inline: Boolean(f?.inline),
+      }));
+    }
+  }
+
+  let guard = 0;
+  while (measureDiscordEmbedsTotalCharsSrv(list) > maxTotalChars && guard < 40) {
+    guard++;
+    const over = measureDiscordEmbedsTotalCharsSrv(list) - maxTotalChars;
+    let longestField = null;
+    for (const emb of list) {
+      for (const f of emb.fields || []) {
+        if (!longestField || String(f.value || '').length > String(longestField.value || '').length) {
+          longestField = f;
+        }
+      }
+    }
+    if (!longestField || String(longestField.value || '').length <= 80) break;
+    const cur = String(longestField.value);
+    const cut = Math.min(cur.length - 60, Math.max(40, over + 20));
+    const nextLen = Math.max(60, cur.length - cut);
+    longestField.value = `${cur.slice(0, nextLen).trimEnd()}…`;
+  }
+  return list;
+}
+
 function buildDiscordSoiPlayerPayloadSrv(inspectBody, nowMs) {
   const s = inspectBody?.summary || {};
   const id = s.identity || {};
   const diag = s.diagnostics || {};
   const fin = s.finance || {};
+  const acGrants = s.acGrants || null;
+  const shop = s.shop || null;
+  const ent = s.enterprises || null;
+  const house = s.house || null;
+  const soc = s.socialAndEvents || null;
   const verdict = diag.verdict || {};
 
   const uid = clampDiscordFieldSrv(id.uid || 'unknown', 80);
@@ -19133,6 +19341,7 @@ function buildDiscordSoiPlayerPayloadSrv(inspectBody, nowMs) {
   if (isHidden) statusParts.push('🙈 Đang ẩn BXH');
 
   const hackPct = Math.max(0, Math.min(100, Math.round(Number(verdict.hackPct) || 0)));
+  const normalPct = Math.max(0, Math.min(100, Math.round(Number(verdict.normalPct ?? 100 - hackPct))));
   const verdictLvl = String(verdict.verdictLevel || 'clean');
   const verdictLabel = clampDiscordFieldSrv(verdict.verdictLabel || 'BÌNH THƯỜNG', 80);
   const color = isBanned
@@ -19143,63 +19352,545 @@ function buildDiscordSoiPlayerPayloadSrv(inspectBody, nowMs) {
         ? 0xf59e0b
         : 0x10b981;
 
+  const hasSaveData = Boolean(diag && diag.hasSaveData !== false && (s.finance || id.hasDecodedSave));
   const day = Math.max(1, Math.floor(Number(fin.day) || 1));
   const level = Math.max(1, Math.floor(Number(fin.level) || 1));
+  const saveSourceText =
+    id.saveSource === 'firestore'
+      ? `Firestore (Rev #${fmtSoiIntSrv(id.revision)})`
+      : id.saveSource === 'rtdb_backup'
+        ? `RTDB Backup (Rev #${fmtSoiIntSrv(id.revision)})`
+        : id.hasFirestoreAccount
+          ? 'Có Doc (Chưa giải mã Save)'
+          : 'Chưa lưu Cloud';
+
+  const ownerLabel = id.owner === 'chi' ? 'Nữ (Chị)' : id.owner === 'anh' ? 'Nam (Anh)' : 'Chưa rõ';
   const rankParts = [];
-  if (id.lbGlobalRank) rankParts.push(`Top #${id.lbGlobalRank} Tài sản`);
-  if (id.lbDecorRank) rankParts.push(`Top #${id.lbDecorRank} Nội thất`);
-  if (rankParts.length === 0) rankParts.push('Chưa lên Top');
+  if (id.lbGlobalRank) {
+    rankParts.push(
+      `Tiền: **#${fmtSoiIntSrv(id.lbGlobalRank)}**${id.lbGlobalMoney !== null && id.lbGlobalMoney !== undefined ? ` (${formatCompactVndSrv(id.lbGlobalMoney)})` : ''}`,
+    );
+  } else {
+    rankParts.push('Tiền: Chưa lên Top');
+  }
+  if (id.lbDecorRank) {
+    rankParts.push(
+      `Nhà: **#${fmtSoiIntSrv(id.lbDecorRank)}**${id.lbDecorScore !== null && id.lbDecorScore !== undefined ? ` (${fmtSoiIntSrv(id.lbDecorScore)}đ)` : ''}`,
+    );
+  } else {
+    rankParts.push('Nhà: Chưa lên Top');
+  }
+
+  const selfFruitDiff = Number(diag.selfEarnedFruit ?? 0);
+  const knownLocalHouseAndCatFruit =
+    Math.max(0, Math.floor(Number(house?.decorBp) || 0)) +
+    Math.max(0, Math.floor(Number(house?.hcp?.n) || 0)) +
+    Math.max(0, Math.floor(Number(house?.ccp?.n) || 0)) +
+    Math.max(0, Math.floor(Number(house?.hrw?.t) || 0));
+  const unexplainedFruit = selfFruitDiff - knownLocalHouseAndCatFruit;
 
   const reasons = Array.isArray(verdict.reasons) ? verdict.reasons : [];
-  const flagLines = reasons
-    .filter((r) => r && r.tone !== 'good')
-    .slice(0, 5)
-    .map((r) => `• **${clampDiscordFieldSrv(r.title || '', 90)}**: ${clampDiscordFieldSrv(r.detail || '', 120)}`);
+  const reasonLines = reasons.slice(0, 6).map((r) => {
+    const tone = String(r?.tone || 'good');
+    const icon = tone === 'danger' ? '🚨' : tone === 'warn' ? '⚠️' : '✅';
+    const dNum = Number(r?.delta) || 0;
+    const deltaTag = dNum !== 0 ? ` (${dNum > 0 ? `+${dNum}` : dNum}%)` : '';
+    return `${icon} **${clampDiscordFieldSrv(r?.title || '', 70)}${deltaTag}**: ${clampDiscordFieldSrv(r?.detail || '', 130)}`;
+  });
 
-  const fields = [
+  const structuralText =
+    Array.isArray(diag.structuralIssues) && diag.structuralIssues.length > 0
+      ? `⚠️ ${diag.structuralIssues.slice(0, 3).join(' · ')}`
+      : diag.impossibleFlags
+        ? '⚠️ Có chỉ số vượt giới hạn'
+        : '✅ Toàn vẹn, không có số lẻ RAM';
+
+  const embed1Fields = [
     {
-      name: '🏪 Hồ sơ & Trạng thái',
-      value: clampDiscordFieldSrv(`**${shopName}**\nUID: \`${uid}\`\n${statusParts.join(' · ')}`, 512),
+      name: '📋 Định danh & Cloud Save',
+      value: clampDiscordFieldSrv(
+        [
+          `Trạng thái: **${statusParts.join(' · ')}**`,
+          `Nhân vật: **${ownerLabel}** · Mã tiệm (FP): \`${id.fingerprint || '—'}\`${id.seed ? ` · Seed: \`${id.seed}\`` : ''}`,
+          `Nguồn Save: **${saveSourceText}**`,
+          `Tạo TK: ${fmtSoiTimeMsSrv(id.createdAt)} · Lưu gần nhất: ${fmtSoiTimeMsSrv(id.savedAt || id.updatedAt)}`,
+        ].join('\n'),
+        950,
+      ),
       inline: false,
     },
     {
       name: '📅 Tiến trình & BXH',
-      value: clampDiscordFieldSrv(`Ngày **${day}** · Cấp **${level}**\nSave: \`${id.saveSource || 'none'}\`\n${rankParts.join(' · ')}`, 512),
-      inline: true,
-    },
-    {
-      name: '💰 Tài chính',
       value: clampDiscordFieldSrv(
-        `Tiền mặt: **${formatCompactVndSrv(fin.cash || 0)}**\nGửi NH: **${formatCompactVndSrv(fin.bankDeposits || 0)}** · Nợ: ${formatCompactVndSrv(fin.bankDebt || 0)}\nTổng TS: **${formatCompactVndSrv(fin.totalWealth || 0)}**\nVé Fruit: **${Math.max(0, Math.floor(Number(fin.fruitBalance) || 0)).toLocaleString('vi-VN')}**`,
+        [
+          `Ngày **${fmtSoiIntSrv(day)}** · Cấp **${fmtSoiIntSrv(level)}** · Uy tín: **${fmtSoiIntSrv(fin.reputation)}**`,
+          `Giờ chơi: **${fmtSoiDurationSrv(id.playTimeSec)}** · Đã phục vụ: **${fmtSoiIntSrv(fin.totalServed)} khách**`,
+          rankParts.join('\n'),
+        ].join('\n'),
         512,
       ),
       inline: true,
     },
     {
-      name: '🔎 Thẩm định Anti-Hack',
+      name: '🛡️ Chẩn Đoán Anti-Hack',
       value: clampDiscordFieldSrv(
-        `Kết luận: **${verdictLabel}** (${hackPct}% nghi vấn)\nTự cày: ${formatCompactVndSrv(diag.selfEarnedWealth || 0)} · Quà/Event: ${formatCompactVndSrv(diag.serverMoneyGranted || 0)}`,
-        512,
+        [
+          `Kết luận: **${verdictLabel}** (${hackPct}% nghi vấn · ${normalPct}% hợp lệ)`,
+          `Cấu trúc: ${structuralText}`,
+          `Tự cày: **${formatCompactVndSrv(diag.selfEarnedWealth || 0)}** (~${formatCompactVndSrv(diag.avgDailyWealthExGrants || 0)}/ngày)`,
+          `Nguồn Fruit: Tổng **${fmtSoiIntSrv(fin.fruitTotalWealth || 0)}** = Server ${fmtSoiIntSrv(diag.serverFruitGranted || 0)} + Nhà/Mèo ${fmtSoiIntSrv(knownLocalHouseAndCatFruit)} + Khác ${fmtSoiIntSrv(unexplainedFruit)}`,
+        ].join('\n'),
+        700,
       ),
-      inline: false,
+      inline: true,
     },
   ];
-  if (flagLines.length > 0) {
-    fields.push({ name: '⚠️ Dấu hiệu ghi nhận', value: clampDiscordFieldSrv(flagLines.join('\n'), 1000), inline: false });
+  if (reasonLines.length > 0) {
+    embed1Fields.push({
+      name: '🔎 Chi tiết dấu hiệu thẩm định',
+      value: clampDiscordFieldSrv(reasonLines.join('\n'), 950),
+      inline: false,
+    });
   }
+
+  const embed1 = {
+    author: { name: '🔍 HỒ SƠ CHI TIẾT NGƯỜI CHƠI · DISCORD ADMIN' },
+    title: clampDiscordFieldSrv(`${shopName} (${uid})`, 240),
+    color,
+    fields: embed1Fields,
+  };
+
+  // === EMBED 2: TÀI CHÍNH, NGÂN HÀNG & NGUỒN PHÁT SERVER ===
+  const breakdownPairs = [];
+  if (fin.breakdown && typeof fin.breakdown === 'object') {
+    const b = fin.breakdown;
+    const mapLabels = [
+      ['Nâng cấp tiệm', b.shopUpgrades],
+      ['Thiết bị 2 tiệm', b.shopEquipment],
+      ['Vựa đêm', b.vuaAssets],
+      ['Xưởng', b.xuongAssets],
+      ['Quỹ Chuỗi', b.chuoiAssets],
+      ['Thương cảng', b.portAssets],
+      ['Mặt bằng mua đứt', b.premisesAssets],
+      ['Cổ phần Nhà vườn', b.orchardAssets],
+      ['Báo hiếu Má', b.momGoalsPaid],
+      ['Đất & nhà 100 cấp', b.houseLotMoney],
+      ['Decor nhà/sân', b.houseDecorMoney],
+      ['Công nợ Vựa', b.vuaOpenDebts],
+      ['Hoàn thuế chờ nhận', b.taxCredit],
+    ];
+    for (const [lbl, val] of mapLabels) {
+      if (Number(val) > 0) breakdownPairs.push(`${lbl}: **${formatCompactVndSrv(val)}**`);
+    }
+  }
+
+  const depositsList = Array.isArray(fin.depositsList) ? fin.depositsList : [];
+  const activeLoansList = Array.isArray(fin.activeLoansList) ? fin.activeLoansList : [];
+  const bankDetailsLines = [];
+  if (depositsList.length > 0) {
+    const depStr = depositsList
+      .slice(0, 3)
+      .map(
+        (d, i) =>
+          `• Sổ #${i + 1}: ${formatCompactVndSrv(d.amount)} (${d.termDays}d · ${Math.round((Number(d.rate) || 0) * 1000) / 10}% · N${d.startDay}→${d.matureDay})`,
+      )
+      .join('\n');
+    bankDetailsLines.push(depStr + (depositsList.length > 3 ? `\n• … và ${depositsList.length - 3} sổ gửi khác` : ''));
+  }
+  if (activeLoansList.length > 0) {
+    const loanStr = activeLoansList
+      .slice(0, 3)
+      .map(
+        (ln) =>
+          `• ${clampDiscordFieldSrv(ln.label || 'Khoản vay', 32)}: Nợ ${formatCompactVndSrv(ln.balance)}/${formatCompactVndSrv(ln.principal)}${ln.late > 0 ? ` (Trễ ${ln.late} kỳ)` : ''}`,
+      )
+      .join('\n');
+    bankDetailsLines.push(loanStr + (activeLoansList.length > 3 ? `\n• … và ${activeLoansList.length - 3} khoản vay khác` : ''));
+  }
+
+  const acGrantsText = acGrants
+    ? `Tiền đã cấp: **${formatCompactVndSrv(acGrants.money || 0)}** (Chờ nhận: ${formatCompactVndSrv(acGrants.unackedMoney || 0)})\nVé Fruit đã cấp: **${fmtSoiIntSrv(acGrants.fruit || 0)}** (Chờ nhận: ${fmtSoiIntSrv(acGrants.unackedFruit || 0)})${acGrants.updatedAt > 0 ? `\nCập nhật sổ Server: ${fmtSoiTimeMsSrv(acGrants.updatedAt)}` : ''}`
+    : 'Chưa từng nhận Tiền hoặc Vé Fruit từ sự kiện Server / Giftcode / Thư Admin.';
+
+  const embed2Fields = hasSaveData
+    ? [
+        {
+          name: '💵 Tiền mặt, Ngân hàng & Vé Fruit',
+          value: clampDiscordFieldSrv(
+            [
+              `Tiền mặt: **${formatCompactVndSrv(fin.cash || 0)}** (Đỉnh: ${formatCompactVndSrv(id.peakMoney || 0)})`,
+              `Gửi tiết kiệm (${fmtSoiIntSrv(fin.depositsCount || 0)} sổ): **${formatCompactVndSrv(fin.bankDeposits || 0)}**`,
+              `Nợ vay (${fmtSoiIntSrv(fin.activeLoansCount ?? fin.loansCount ?? 0)} khoản): **${formatCompactVndSrv(fin.bankDebt || 0)}**${fin.overdraftDebt > 0 ? ` (Thấu chi ${formatCompactVndSrv(fin.overdraftDebt)})` : ''}${fin.badDebtUntil > 0 ? ` · Nợ xấu tới N${fin.badDebtUntil}` : ''}`,
+              `Thanh khoản ròng: **${formatCompactVndSrv(fin.netLiquid || 0)}**`,
+              `Vé Fruit (Hiện có / Tiêu Nhà / Tổng): **${fmtSoiIntSrv(fin.fruitBalance || 0)}** / ${fmtSoiIntSrv(fin.houseFruitSpent || 0)} / **${fmtSoiIntSrv(fin.fruitTotalWealth || 0)} 🍓**`,
+            ].join('\n'),
+            750,
+          ),
+          inline: false,
+        },
+        {
+          name: '🏗️ Tài sản cố định & Net Worth',
+          value: clampDiscordFieldSrv(
+            [
+              `Tổng Tài sản cố định: **${formatCompactVndSrv(fin.shopAssetValue || 0)}**`,
+              breakdownPairs.length > 0 ? breakdownPairs.join(' · ') : 'Chưa có tài sản cố định đáng kể',
+              `**TỔNG TÀI SẢN RÒNG (NET WORTH): ${formatCompactVndSrv(fin.totalWealth || 0)}**`,
+              fin.tax && (fin.tax.credit > 0 || fin.tax.debt > 0 || fin.tax.declarationsCount > 0)
+                ? `Thuế KD: Hoàn ${formatCompactVndSrv(fin.tax.credit || 0)} · Nợ ${formatCompactVndSrv(fin.tax.debt || 0)} · Đã khai ${fmtSoiIntSrv(fin.tax.declarationsCount)} kỳ`
+                : '',
+              fin.mom && (fin.mom.doneGoalsCount > 0 || fin.mom.sent > 0)
+                ? `Báo hiếu Má: ${fmtSoiIntSrv(fin.mom.doneGoalsCount)}/5 tâm nguyện (${formatCompactVndSrv(fin.mom.doneGoalsPaidTotal || 0)}) · Biếu lẻ: ${formatCompactVndSrv(fin.mom.sent || 0)}`
+                : '',
+            ]
+              .filter(Boolean)
+              .join('\n'),
+            900,
+          ),
+          inline: false,
+        },
+      ]
+    : [
+        {
+          name: '💵 Tài sản & Số dư',
+          value: 'Chưa có bản lưu giải mã trên Đám mây để bóc tách chi tiết tài sản.',
+          inline: false,
+        },
+      ];
+
+  if (bankDetailsLines.length > 0) {
+    embed2Fields.push({
+      name: '🏦 Chi tiết Sổ gửi & Khoản vay',
+      value: clampDiscordFieldSrv(bankDetailsLines.join('\n'), 800),
+      inline: false,
+    });
+  }
+  embed2Fields.push({
+    name: '🏛️ Sổ cái Nguồn phát Server (acGrants)',
+    value: clampDiscordFieldSrv(acGrantsText, 450),
+    inline: false,
+  });
+
+  const embed2 = {
+    title: '💰 Tài Chính, Ngân Hàng & Nguồn Phát Server',
+    color: 0xf59e0b,
+    fields: embed2Fields,
+  };
+
+  // === EMBED 3: TIỆM CHÍNH & CƠ SỞ MỞ RỘNG (CẤP 6 → 10) ===
+  const empList = Array.isArray(shop?.employeesList) ? shop.employeesList : [];
+  const empSummary =
+    empList.length > 0
+      ? empList
+          .slice(0, 8)
+          .map(
+            (e) =>
+              `${clampDiscordFieldSrv(e.name || e.id, 24)} (${e.branch === 'branch2' ? 'CN2' : 'Chính'}${e.salary > 0 ? ` · ${formatCompactVndSrv(e.salary)}/d` : ''})`,
+          )
+          .join(', ') + (empList.length > 8 ? ` (+${empList.length - 8})` : '')
+      : 'Chưa thuê';
+
+  const mainEquipIds = Array.isArray(shop?.mainEquipmentIds) ? shop.mainEquipmentIds : [];
+  const equipText =
+    mainEquipIds.length > 0
+      ? mainEquipIds
+          .slice(0, 12)
+          .map((eid) => SOI_EQUIP_NAME_MAP_SRV[eid] || eid)
+          .join(', ') + (mainEquipIds.length > 12 ? ` (+${mainEquipIds.length - 12})` : '')
+      : 'Chưa mua thêm';
+
+  const invList = Array.isArray(shop?.mainInventoryItems)
+    ? shop.mainInventoryItems
+    : Array.isArray(shop?.inventoryItems)
+      ? shop.inventoryItems
+      : [];
+  const invTopText =
+    invList.length > 0
+      ? invList
+          .slice(0, 10)
+          .map((it) => `${SOI_FRUIT_NAME_MAP_SRV[it.id] || it.id}: ${fmtSoiIntSrv(it.qty)}`)
+          .join(' · ') + (invList.length > 10 ? ` (+${invList.length - 10} loại)` : '')
+      : 'Trống';
+
+  const premisesText =
+    Array.isArray(shop?.premisesDetails) && shop.premisesDetails.length > 0
+      ? shop.premisesDetails.map((p) => SOI_UNIT_NAME_MAP_SRV[p.unit] || p.unit).join(', ')
+      : Array.isArray(shop?.premisesOwned) && shop.premisesOwned.length > 0
+        ? shop.premisesOwned.map((u) => SOI_UNIT_NAME_MAP_SRV[u] || u).join(', ')
+        : 'Chưa mua';
+
+  const genText =
+    Array.isArray(shop?.generatorsDetails) && shop.generatorsDetails.length > 0
+      ? shop.generatorsDetails
+          .map((g) => `${SOI_UNIT_NAME_MAP_SRV[g.unit] || g.unit} (${SOI_GENERATOR_NAME_MAP_SRV[g.id] || g.id})`)
+          .join(', ')
+      : 'Chưa lắp';
+
+  const orchardsText =
+    (shop?.orchardsCount || 0) > 0
+      ? `${fmtSoiIntSrv(shop.orchardsCount)} vườn (${fmtSoiIntSrv(shop.orchardSharesTotal)} CP): ` +
+        (shop.orchardsList || [])
+          .slice(0, 5)
+          .map((o) => `${SOI_ORCHARD_NAME_MAP_SRV[o.id] || o.id} (${o.shares})`)
+          .join(', ')
+      : 'Chưa đầu tư';
+
+  const petsText =
+    Array.isArray(shop?.petsOwned) && shop.petsOwned.length > 0
+      ? shop.petsOwned.map((pid) => SOI_PET_NAME_MAP_SRV[pid] || pid).join(', ')
+      : 'Chưa mua';
+
+  const ward = shop?.wardrobeSummary;
+  const wardExtras = [];
+  if (ward && typeof ward === 'object') {
+    if (ward.customizedAnh || ward.customizedChi) {
+      wardExtras.push(`Đã phối (${[ward.customizedAnh ? 'Nam' : '', ward.customizedChi ? 'Nữ' : ''].filter(Boolean).join('&')})`);
+    } else {
+      wardExtras.push('Mặc định');
+    }
+    if (ward.hat && ward.hat !== 'none') wardExtras.push(`Nón:${ward.hat}`);
+    if (ward.extra && ward.extra !== 'none') wardExtras.push(`PK:${ward.extra}`);
+    wardExtras.push(ward.apronOn !== false ? 'Tạp dề: Bật' : 'Tạp dề: Tắt');
+  }
+
+  const entLines = [];
+  const unopenedUnits = [];
+  if (ent?.branch2?.open) {
+    entLines.push(
+      `🏪 **Chi Nhánh 2**: ${SOI_DISTRICT_NAME_MAP_SRV[ent.branch2.districtId] || ent.branch2.districtId || 'TP.HCM'} (N${fmtSoiIntSrv(ent.branch2.openedDay)}) · ${fmtSoiIntSrv(ent.branch2.equipmentIds?.length || 0)} TB · Kho ${fmtSoiIntSrv(ent.branch2.inventoryTotalQty)} phần`,
+    );
+  } else {
+    unopenedUnits.push('CN2 (Lv6)');
+  }
+  if (ent?.vua?.open) {
+    entLines.push(
+      `🌙 **Vựa Đêm**: Mở N${fmtSoiIntSrv(ent.vua.openedDay)} · Mối: ${fmtSoiIntSrv(ent.vua.regularsCount)} · Kho sỉ: ${fmtSoiIntSrv(ent.vua.stockTotalKg)}kg · Nợ chờ thu: ${formatCompactVndSrv(ent.vua.openDebtsAmount || 0)}`,
+    );
+  } else {
+    unopenedUnits.push('Vựa đêm (Lv7)');
+  }
+  if (ent?.xuong?.open) {
+    entLines.push(
+      `⚙️ **Xưởng Chế Biến**: Mở N${fmtSoiIntSrv(ent.xuong.openedDay)} · ${fmtSoiIntSrv(ent.xuong.machineIds?.length || 0)} chuyền · ${fmtSoiIntSrv(ent.xuong.workers)} CN · Chờ siêu thị: ${formatCompactVndSrv(ent.xuong.unpaidDeliveriesAmount || 0)}`,
+    );
+  } else {
+    unopenedUnits.push('Xưởng (Lv8)');
+  }
+  if (ent?.chuoi?.open) {
+    entLines.push(
+      `🏢 **Chuỗi Nhượng Quyền**: Mở N${fmtSoiIntSrv(ent.chuoi.openedDay)} · Quỹ: ${formatCompactVndSrv(ent.chuoi.fund)} · ${fmtSoiIntSrv(ent.chuoi.activePointsCount)}/${fmtSoiIntSrv(ent.chuoi.slots)} điểm · Nhận diện: ${fmtSoiIntSrv(ent.chuoi.awareness)}`,
+    );
+  } else {
+    unopenedUnits.push('Chuỗi (Lv10)');
+  }
+  if (ent?.port?.open) {
+    entLines.push(
+      `🚢 **Thương Cảng (cũ)**: Mở N${fmtSoiIntSrv(ent.port.openedDay)} · ${fmtSoiIntSrv(ent.port.stats?.totalShipsSent || 0)} tàu · Tổng thu: ${formatCompactVndSrv(ent.port.stats?.totalRevenue || 0)}`,
+    );
+  }
+  if (unopenedUnits.length > 0) {
+    entLines.push(`🔒 Chưa mở: ${unopenedUnits.join(' · ')}`);
+  }
+
+  const embed3 = {
+    title: `🏪 Tiệm Chính & Cơ Sở Mở Rộng (${shop?.activeBranch === 'branch2' ? 'Đang ở Chi nhánh 2' : 'Đang ở Tiệm chính'})`,
+    color: 0x0ea5e9,
+    fields: shop
+      ? [
+          {
+            name: '🛒 Vận hành & Kho Tiệm chính',
+            value: clampDiscordFieldSrv(
+              [
+                `Nhân viên (${fmtSoiIntSrv(shop.employeeCount)}): ${empSummary}`,
+                `Thiết bị (${fmtSoiIntSrv(mainEquipIds.length)}): ${equipText}`,
+                `Kho (${fmtSoiIntSrv(shop.mainInventoryCount ?? shop.inventoryCount)} loại · ${fmtSoiIntSrv(shop.mainInventoryTotalQty ?? shop.inventoryTotalQty)} phần): ${invTopText}`,
+                `App LẹLẹ: ${shop.appMainJoined ? `⭐ ${fmtSoiFracSrv(shop.appMainRating)} (${fmtSoiIntSrv(shop.appMainRatingCount)} đg)` : 'Chưa mở'} · Công thức đã học: **${fmtSoiIntSrv(shop.learnedRecipesCount)}**`,
+              ].join('\n'),
+              950,
+            ),
+            inline: false,
+          },
+          {
+            name: '🌿 Mặt bằng, Nhà vườn & Thú cưng',
+            value: clampDiscordFieldSrv(
+              [
+                `Mặt bằng mua đứt: **${premisesText}**`,
+                `Máy phát điện: **${genText}**`,
+                `Cổ phần Nhà vườn: ${orchardsText}`,
+                `Thú cưng: **${petsText}** · Trang phục: ${wardExtras.join(' · ') || 'Mặc định'}`,
+              ].join('\n'),
+              750,
+            ),
+            inline: false,
+          },
+          {
+            name: '🏭 Các Cơ sở mở rộng (Cấp 6 → 10)',
+            value: clampDiscordFieldSrv(entLines.join('\n') || 'Chưa có dữ liệu cơ sở.', 850),
+            inline: false,
+          },
+        ]
+      : [
+          {
+            name: '🏪 Thông tin Tiệm',
+            value: 'Chưa có bản lưu tiệm trên Cloud.',
+            inline: false,
+          },
+        ],
+  };
+
+  // === EMBED 4: NHÀ RIÊNG 100 CẤP, NỘI THẤT & PHÒNG MÈO ===
+  const houseStatus = house?.built
+    ? `Nhà Cấp ${fmtSoiIntSrv(house.houseLevel)}${house.building ? ` (Đang nâng Cấp ${fmtSoiIntSrv(house.buildToLevel || house.houseLevel + 1)})` : ''}`
+    : house?.owned
+      ? 'Đã mua đất (Chưa xây)'
+      : 'Chưa mua đất';
+
+  const tierParts = [];
+  for (const t of ['SSS', 'S', 'A', 'B']) {
+    const c = Number(house?.catTierCounts?.[t]) || 0;
+    if (c > 0) tierParts.push(`${c} ${t}`);
+  }
+  const bagTierParts = [];
+  for (const t of ['SSS', 'S', 'A', 'B']) {
+    const c = Number(house?.bagCatTierCounts?.[t]) || 0;
+    if (c > 0) bagTierParts.push(`${c} ${t}`);
+  }
+  const catNamesPreview =
+    Array.isArray(house?.cats) && house.cats.length > 0
+      ? house.cats
+          .slice(0, 10)
+          .map((c) => `${clampDiscordFieldSrv(c.name || c.id || 'Mèo', 20)}[${c.tier || '?'}]`)
+          .join(', ') + (house.cats.length > 10 ? ` (+${house.cats.length - 10})` : '')
+      : '';
+
+  const hcpText = house?.hcp
+    ? `Đã nhận ${fmtSoiIntSrv(house.hcp.n)} · Dư lẻ ${fmtSoiFracSrv(house.hcp.f)} (N${fmtSoiIntSrv(house.hcp.d)})`
+    : 'Chưa tích lũy';
+  const ccpText = house?.ccp
+    ? `Đã nhận ${fmtSoiIntSrv(house.ccp.n)} · Dư ${fmtSoiFracSrv(house.ccp.f)} · Hôm nay (${house.ccp.rd || 'VN'}): ${fmtSoiIntSrv(house.ccp.rn)}/200`
+    : 'Chưa tích lũy';
+  const hrwText = house?.hrw
+    ? `Tổng ${fmtSoiIntSrv(house.hrw.t)} · Hôm nay (${house.hrw.d || 'VN'}): ${fmtSoiIntSrv(house.hrw.n)}/500`
+    : 'Chưa nhận';
+
+  const embed4 = {
+    title: `🏡 Nhà Riêng 100 Cấp, Nội Thất & Phòng Mèo (${houseStatus})`,
+    color: 0xec4899,
+    fields: house
+      ? [
+          {
+            name: '🏠 Đất, Xây Nhà & Decor',
+            value: clampDiscordFieldSrv(
+              [
+                `Chi phí Đất/Nhà: Tiền **${formatCompactVndSrv(house.lotMoneyPaid || 0)}** · Fruit **${fmtSoiIntSrv(house.lotCouponPaid || 0)}** (${fmtSoiIntSrv(house.lotCouponTiersCount || 0)} cấp)`,
+                `Decor: Cấp **${fmtSoiIntSrv(house.decorLevel)}** · Điểm đẹp: **${fmtSoiIntSrv(house.decorScore)}** · **${fmtSoiIntSrv(house.furnitureTotalQty)}** món (${fmtSoiIntSrv(house.furnitureUniqueCount)} loại)`,
+                `Nâng tầng/vỏ/sân: Tiền ${formatCompactVndSrv(house.decorMp || 0)} · Fruit ${fmtSoiIntSrv(house.decorCs || 0)}`,
+                `Quỹ thưởng Decor: Chờ rút **${fmtSoiIntSrv(house.decorBank)}** · Đã rút **${fmtSoiIntSrv(house.decorBp)}** / Mốc ${fmtSoiIntSrv(house.decorBt)} Fruit`,
+                `Quay bản vẽ: Save #${fmtSoiIntSrv(house.pullSeqLocal)} · Server #${fmtSoiIntSrv(house.pullSeqServer)}${house.freePullDayServer ? ` (Free: ${house.freePullDayServer})` : ''} · ❤️ ${fmtSoiIntSrv(house.hearts)} tim · 👣 ${fmtSoiIntSrv(house.visits)} ghé`,
+              ].join('\n'),
+              900,
+            ),
+            inline: false,
+          },
+          {
+            name: '🐱 Phòng Mèo & Thu nhập Fruit ngày',
+            value: clampDiscordFieldSrv(
+              [
+                `Phòng mèo: **${fmtSoiIntSrv(house.catsCount)} con**${tierParts.length ? ` (${tierParts.join(', ')})` : ''} · **~${fmtSoiFracSrv(house.catDailyRate)} Fruit/ngày** · Túi mèo: **${fmtSoiIntSrv(house.shopCatsCount)}**${bagTierParts.length ? ` (${bagTierParts.join(', ')})` : ''} · Bảo mẫu: ${fmtSoiIntSrv(house.catKeepersCount)}`,
+                catNamesPreview ? `Mèo trong phòng: ${catNamesPreview}` : '',
+                `• Nhà (hcp): ${hcpText}`,
+                `• Mèo (ccp): ${ccpText}`,
+                `• Nhiệm vụ Nhà (hrw): ${hrwText}`,
+              ]
+                .filter(Boolean)
+                .join('\n'),
+              900,
+            ),
+            inline: false,
+          },
+        ]
+      : [
+          {
+            name: '🏡 Nhà riêng',
+            value: 'Chưa có dữ liệu nhà riêng.',
+            inline: false,
+          },
+        ],
+  };
+
+  // === EMBED 5: GIFTCODE, SỰ KIỆN, XÃ HỘI & MINIGAME ===
+  const gcLocal = Array.isArray(house?.gcAppliedLocal) && house.gcAppliedLocal.length > 0 ? house.gcAppliedLocal.join(', ') : 'Trống';
+  const gcSrv = Array.isArray(house?.gcClaimedServer) && house.gcClaimedServer.length > 0 ? house.gcClaimedServer.join(', ') : 'Trống';
+
+  const coupleDesc = soc?.coupleState?.partnerUid
+    ? `Kết đôi với **${clampDiscordFieldSrv(soc.coupleState.partnerShop || soc.coupleState.partnerName || soc.coupleState.partnerUid, 32)}**${soc.coupleState.ringId ? ` (${SOI_RING_NAME_MAP_SRV[soc.coupleState.ringId] || soc.coupleState.ringId})` : ''}`
+    : 'Độc thân';
+
+  const templeDesc = soc?.temple
+    ? `Tổng công đức: **${fmtSoiIntSrv(soc.temple.total ?? soc.temple.merit ?? 0)}** · Tuần: ${fmtSoiIntSrv(soc.temple.week || 0)} · Hôm nay: ${fmtSoiIntSrv(soc.temple.today || 0)} · Tâm tĩnh: ${fmtSoiIntSrv(soc.temple.tamtinh || 0)}`
+    : 'Chưa ghé Chùa Tâm An';
+
+  const arcadeDesc = `Đua thú: Chuỗi **${fmtSoiIntSrv(soc?.raceStreak?.streak || 0)}** (Đỉnh ${fmtSoiIntSrv(soc?.raceStreak?.bestStreak || soc?.raceStreak?.best || 0)}) · Caro: **${fmtSoiIntSrv(soc?.caro?.elo || 0)} ELO** (${fmtSoiIntSrv(soc?.caro?.wins || 0)}T/${fmtSoiIntSrv(soc?.caro?.games || 0)} trận) · Ma Sói: **${fmtSoiIntSrv(soc?.masoi?.mr || 0)} MR** (${fmtSoiIntSrv(soc?.masoi?.wins || 0)}T/${fmtSoiIntSrv(soc?.masoi?.games || 0)} trận)`;
+
+  const embed5 = {
+    title: '🏮 Giftcode, Sự Kiện, Xã Hội & Minigame',
+    color: 0x8b5cf6,
+    fields: [
+      {
+        name: '🎁 Giftcode, Lì xì & Vé số',
+        value: clampDiscordFieldSrv(
+          [
+            `Giftcode (Save): \`${gcLocal}\` · (Server): \`${gcSrv}\``,
+            shop
+              ? `Bao Lì Xì: Túi ${fmtSoiIntSrv(shop.lixiBagCount)} (Save) / ${fmtSoiIntSrv(shop.rtdbLixiBagCount)} (Server) · Đã mở: **${fmtSoiIntSrv(shop.lixiOpenedCount || shop.lixiHistoryCount || 0)} bao** (+${formatCompactVndSrv(shop.lixiHistoryTotalMoney || 0)}${shop.lixiHistoryTotalFruit > 0 ? `, +${fmtSoiIntSrv(shop.lixiHistoryTotalFruit)} Fruit` : ''})`
+              : '',
+            shop
+              ? `Vé số & Thư báo: Đang giữ **${fmtSoiIntSrv(shop.lotteryTicketsCount)} vé** · Đã trúng **${fmtSoiIntSrv(shop.lotteryClaimedCount)} kỳ** · Đã nhận **${fmtSoiIntSrv(shop.ntClaimedCount)} thư**`
+              : '',
+          ]
+            .filter(Boolean)
+            .join('\n'),
+          900,
+        ),
+        inline: false,
+      },
+      {
+        name: '🤝 Giới thiệu, Bạn bè & Kết đôi',
+        value: clampDiscordFieldSrv(
+          [
+            `Mã GT: \`${soc?.refCode || 'Chưa tạo'}\` · Đã mời: **${fmtSoiIntSrv(soc?.refCount || 0)} người**${soc?.claimedReferralMilestones?.length ? ` (Mốc: ${soc.claimedReferralMilestones.join(', ')})` : ''}`,
+            soc?.referredByUid ? `Được GT bởi: ${soc.referredByCode || ''} (\`${soc.referredByUid}\`)` : '',
+            `Bạn bè: **${fmtSoiIntSrv(soc?.friendsCount || 0)}** · ${coupleDesc}`,
+          ]
+            .filter(Boolean)
+            .join('\n'),
+          700,
+        ),
+        inline: false,
+      },
+      {
+        name: '🛕 Chùa Tâm An, Sự kiện & Arcade',
+        value: clampDiscordFieldSrv(
+          [
+            `Đình Chùa: ${templeDesc}`,
+            soc?.serverEvent && (soc.serverEvent.evCust > 0 || soc.serverEvent.evClaimed?.length > 0)
+              ? `Sự kiện Server: ${fmtSoiIntSrv(soc.serverEvent.evCust)} khách SK · Mốc: ${soc.serverEvent.evClaimed?.length ? soc.serverEvent.evClaimed.join(', ') : 'Chưa'}`
+              : '',
+            arcadeDesc,
+          ]
+            .filter(Boolean)
+            .join('\n'),
+          700,
+        ),
+        inline: false,
+      },
+    ],
+    footer: { text: clampDiscordFieldSrv(`Soi hồ sơ toàn diện · ${formatVnTimestampSrv(nowMs)}`, 200) },
+    timestamp: new Date(nowMs).toISOString(),
+  };
 
   return {
     allowed_mentions: { parse: [] },
-    embeds: [
-      {
-        author: { name: '🔍 HỒ SƠ NGƯỜI CHƠI · DISCORD ADMIN' },
-        title: clampDiscordFieldSrv(`${shopName} (${uid})`, 240),
-        color,
-        fields,
-        footer: { text: clampDiscordFieldSrv(`Soi hồ sơ · ${formatVnTimestampSrv(nowMs)}`, 200) },
-        timestamp: new Date(nowMs).toISOString(),
-      },
-    ],
+    embeds: enforceDiscordEmbedsBudgetSrv([embed1, embed2, embed3, embed4, embed5], 5600),
   };
 }
 
