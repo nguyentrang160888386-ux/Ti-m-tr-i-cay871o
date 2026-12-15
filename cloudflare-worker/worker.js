@@ -18997,9 +18997,22 @@ async function verifyDiscordEd25519SignatureSrv(publicKeyHex, signatureHex, time
     if (!pubBytes || pubBytes.length !== 32 || !sigBytes || sigBytes.length !== 64) return false;
     if (!crypto?.subtle) return false;
 
-    const key = await crypto.subtle.importKey('raw', pubBytes, { name: 'Ed25519' }, false, ['verify']);
     const msgBytes = new TextEncoder().encode(`${timestamp.trim()}${rawBody}`);
-    return await crypto.subtle.verify('Ed25519', key, sigBytes, msgBytes);
+    let key = null;
+    let verifyAlg = 'Ed25519';
+    try {
+      key = await crypto.subtle.importKey('raw', pubBytes, { name: 'Ed25519' }, false, ['verify']);
+    } catch {
+      verifyAlg = 'NODE-ED25519';
+      key = await crypto.subtle.importKey(
+        'raw',
+        pubBytes,
+        { name: 'NODE-ED25519', namedCurve: 'NODE-ED25519' },
+        false,
+        ['verify'],
+      );
+    }
+    return await crypto.subtle.verify(verifyAlg, key, sigBytes, msgBytes);
   } catch {
     return false;
   }

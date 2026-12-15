@@ -158,20 +158,26 @@ export async function verifyDiscordEd25519Signature(opts: {
     }
     const subtle = globalThis.crypto?.subtle;
     if (!subtle) return false;
-    const key = await subtle.importKey(
-      'raw',
-      pubBytes.buffer.slice(pubBytes.byteOffset, pubBytes.byteOffset + pubBytes.byteLength) as ArrayBuffer,
-      { name: 'Ed25519' },
-      false,
-      ['verify'],
-    );
+    const pubBuf = pubBytes.buffer.slice(pubBytes.byteOffset, pubBytes.byteOffset + pubBytes.byteLength) as ArrayBuffer;
+    const sigBuf = sigBytes.buffer.slice(sigBytes.byteOffset, sigBytes.byteOffset + sigBytes.byteLength) as ArrayBuffer;
     const msgBytes = new TextEncoder().encode(`${opts.timestamp.trim()}${opts.rawBody}`);
-    return await subtle.verify(
-      'Ed25519',
-      key,
-      sigBytes.buffer.slice(sigBytes.byteOffset, sigBytes.byteOffset + sigBytes.byteLength) as ArrayBuffer,
-      msgBytes.buffer.slice(msgBytes.byteOffset, msgBytes.byteOffset + msgBytes.byteLength) as ArrayBuffer,
-    );
+    const msgBuf = msgBytes.buffer.slice(msgBytes.byteOffset, msgBytes.byteOffset + msgBytes.byteLength) as ArrayBuffer;
+
+    let key: CryptoKey;
+    let verifyAlg: AlgorithmIdentifier = 'Ed25519';
+    try {
+      key = await subtle.importKey('raw', pubBuf, { name: 'Ed25519' }, false, ['verify']);
+    } catch {
+      verifyAlg = 'NODE-ED25519';
+      key = await subtle.importKey(
+        'raw',
+        pubBuf,
+        { name: 'NODE-ED25519', namedCurve: 'NODE-ED25519' } as EcKeyImportParams,
+        false,
+        ['verify'],
+      );
+    }
+    return await subtle.verify(verifyAlg, key, sigBuf, msgBuf);
   } catch {
     return false;
   }
