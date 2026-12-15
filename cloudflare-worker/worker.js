@@ -12842,10 +12842,10 @@ const GUILD_CHESTS_SRV = [
 ];
 
 const GUILD_COOP_TASKS_SRV = [
-  { id: 'served', bit: 1, perMember: 40, guildExp: 400, label: 'Phục vụ khách hàng' },
-  { id: 'satisfied', bit: 2, perMember: 28, guildExp: 400, label: 'Khách hài lòng rời tiệm' },
+  { id: 'served', bit: 1, perMember: 120, guildExp: 400, label: 'Phục vụ khách hàng' },
+  { id: 'satisfied', bit: 2, perMember: 85, guildExp: 400, label: 'Khách hài lòng rời tiệm' },
   { id: 'daily', bit: 4, perMember: 10, guildExp: 400, label: 'Hoàn thành nhiệm vụ ngày' },
-  { id: 'days', bit: 8, perMember: 6, guildExp: 400, label: 'Chơi qua ngày game' },
+  { id: 'days', bit: 8, perMember: 15, guildExp: 400, label: 'Chơi qua ngày game' },
 ];
 
 const GUILD_PERK_BUILD_MINS_SRV = [30, 60, 90, 120, 180, 240, 300, 360, 480, 720];

@@ -141,9 +141,17 @@ test('weekly chest thresholds and coop targets scale safely between 15 and 100 e
   assert.equal(getHighestUnlockedChestIndex(36000, 1), 3);
 
   assert.equal(GUILD_COOP_TASKS.length, 4);
-  assert.equal(getCoopTaskTarget(GUILD_COOP_TASKS[0], 1), 40 * 15);
+  assert.equal(getCoopTaskTarget(GUILD_COOP_TASKS[0], 1), 120 * 15);
+  assert.equal(getCoopTaskTarget(GUILD_COOP_TASKS[1], 1), 85 * 15);
+  assert.equal(getCoopTaskTarget(GUILD_COOP_TASKS[2], 1), 10 * 15);
+  assert.equal(getCoopTaskTarget(GUILD_COOP_TASKS[3], 1), 15 * 15);
+  assert.equal(getCoopTaskTarget(GUILD_COOP_TASKS[0], 35), 120 * 35);
+  assert.equal(getCoopTaskTarget(GUILD_COOP_TASKS[1], 35), 85 * 35);
+  assert.equal(getCoopTaskTarget(GUILD_COOP_TASKS[2], 35), 10 * 35);
+  assert.equal(getCoopTaskTarget(GUILD_COOP_TASKS[3], 35), 15 * 35);
   assert.equal(getCoopRewardPts(1), 3000);
   assert.equal(getCoopRewardPts(20), 4000);
+  assert.equal(getCoopRewardPts(35), 7000);
 });
 
 test('computeGuildActiveBuffs aggregates all active perks (including converted extra-order skill), ignores soon perks, applies level passives & 10-tier Golden Hour', () => {
