@@ -2509,6 +2509,7 @@ function extractSaveAuditSnapshot(state) {
     fruitTotalWealth: fruitBalance + houseFruitSpent,
     hrwDay: typeof mh?.bag?.hrw?.d === 'string' ? mh.bag.hrw.d : '',
     hrwToday: Math.max(0, Math.floor(Number(mh?.bag?.hrw?.n) || 0)),
+    hrwAchToday: Math.max(0, Math.floor(Number(mh?.bag?.hrw?.an) || 0)),
     hrwTotal: Math.max(0, Math.floor(Number(mh?.bag?.hrw?.t) || 0)),
     ccpRealDay: typeof mh?.bag?.ccp?.rd === 'string' ? mh.bag.ccp.rd : '',
     ccpRealToday: Math.max(0, Math.floor(Number(mh?.bag?.ccp?.rn) || 0)),
@@ -2631,6 +2632,15 @@ function auditSaveCommit(
       impossible: false,
       tag: 'SAVE_HOUSE_HRW',
       reason: `Thưởng nhiệm vụ Nhà vượt 500 Fruit/ngày (${nextSnap.hrwToday.toLocaleString('vi-VN')} Fruit)`,
+    };
+  }
+  const baseHrwAchToday = baseSnap && baseSnap.hrwDay === nextSnap.hrwDay ? (baseSnap.hrwAchToday || 0) : 0;
+  if (nextSnap.hrwAchToday > Math.max(8000, baseHrwAchToday)) {
+    return {
+      severity: 'hard',
+      impossible: false,
+      tag: 'SAVE_HOUSE_ACH_HRW',
+      reason: `Thưởng thành tựu Nhà bất thường trong ngày (${nextSnap.hrwAchToday.toLocaleString('vi-VN')} Fruit)`,
     };
   }
   const baseCcpToday = baseSnap && baseSnap.ccpRealDay === nextSnap.ccpRealDay ? (baseSnap.ccpRealToday || 0) : 0;
@@ -2861,10 +2871,12 @@ function auditSaveCommit(
   // 3D. Chống phát lại (replay) bản lưu cũ chưa trừ tiền/Vé Fruit sau khi máy chủ đã trừ giao dịch Hội
   const pendGuildFruit = Math.max(0, Math.floor(Number(pendingGuildSpend?.fruit) || 0));
   if (pendGuildFruit > 0) {
-    const hrwDelta =
+    const hrwDailyDelta =
       nextSnap.hrwDay && nextSnap.hrwDay === baseSnap.hrwDay
         ? Math.max(0, (nextSnap.hrwToday || 0) - (baseSnap.hrwToday || 0))
         : Math.max(0, nextSnap.hrwToday || 0);
+    const hrwTotalDelta = Math.max(0, (nextSnap.hrwTotal || 0) - (baseSnap.hrwTotal || 0));
+    const hrwDelta = Math.max(hrwDailyDelta, Math.min(8000, hrwTotalDelta));
     const ccpDelta =
       nextSnap.ccpRealDay && nextSnap.ccpRealDay === baseSnap.ccpRealDay
         ? Math.max(0, (nextSnap.ccpRealToday || 0) - (baseSnap.ccpRealToday || 0))

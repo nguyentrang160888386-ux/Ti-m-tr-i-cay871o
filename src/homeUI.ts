@@ -2,6 +2,7 @@
 // Kết nối trực tiếp với V.state (tiền, danh tiếng/uy tín, ngày, cấp tiệm) và V.state.meta.home (Cloud Save & Local Save).
 
 import { getInternalGameV, reportClientTamperSignal } from './antiCheat';
+import { validateHouseGrantRequest } from './houseRewardGuardLogic';
 import { callWorker } from './workerApi';
 
 declare global {
@@ -205,7 +206,8 @@ let allowDailyHouseTickGrant = false;
 let dailyHouseGrantUsedDay = -1;
 let dailyCatsGrantUsedDay = -1;
 let allowHouseRewardGrant = false;
-let allowHouseRewardBankCap = false;
+let allowHouseRewardMaxAmount = 0;
+let inHouseGrantPostMessage = false;
 const stateListeners = new Set<() => void>();
 const modalListeners = new Set<(open: boolean) => void>();
 
@@ -297,41 +299,31 @@ function guardNetcoHomeGrant(): void {
       );
       return { granted: 0, why: 'Chỉ có thể nhận thưởng khi ở trong nhà của bạn' };
     }
-    const n = Math.max(0, Math.floor(Number(amount) || 0));
-    const keyStr = typeof key === 'string' ? key.trim() : '';
-    const isBankWithdraw = !keyStr || keyStr.startsWith('b:');
-    if (n > 0) {
-      if (!decor || typeof decor !== 'object' || !decor.p || typeof decor.p !== 'object' || typeof cb !== 'function') {
-        reportClientTamperSignal(
-          'LOCAL_SAVE_TAMPER',
-          'Nhận thưởng Nhà sai dữ liệu qua Console',
-        );
-        return { granted: 0, why: 'Dữ liệu thưởng nhà không hợp lệ' };
+    const verdict = validateHouseGrantRequest({
+      decor,
+      amount,
+      all,
+      key,
+      cb,
+      houseProgress: window.HouseProgress,
+      checkLiveDone: !inHouseGrantPostMessage,
+    });
+    if (!verdict.ok) {
+      if (verdict.tamperReason) {
+        reportClientTamperSignal('LOCAL_SAVE_TAMPER', verdict.tamperReason);
       }
-      if (isBankWithdraw) {
-        const bankAvail = Math.max(0, Math.floor(Number(decor.p.bank) || 0));
-        if (n > bankAvail || n > 2000) {
-          reportClientTamperSignal(
-            'LOCAL_SAVE_TAMPER',
-            `Rút quỹ thưởng Nhà bất thường (+${n} Fruit)`,
-          );
-          return { granted: 0, why: 'Số Fruit rút không hợp lệ' };
-        }
-      } else if (n > 500) {
-        reportClientTamperSignal(
-          'LOCAL_SAVE_TAMPER',
-          `Nhận thưởng nhiệm vụ Nhà vượt trần (+${n} Fruit)`,
-        );
-        return { granted: 0, why: 'Số Fruit thưởng không hợp lệ' };
-      }
+      return { granted: 0, why: verdict.why || 'Số Fruit thưởng không hợp lệ' };
+    }
+    if (verdict.alreadyClaimed) {
+      return { granted: 0, dup: true, cap: 500 };
     }
     allowHouseRewardGrant = true;
-    allowHouseRewardBankCap = isBankWithdraw;
+    allowHouseRewardMaxAmount = verdict.maxBagGive;
     try {
       return origGrant.apply(this, arguments as any);
     } finally {
       allowHouseRewardGrant = false;
-      allowHouseRewardBankCap = false;
+      allowHouseRewardMaxAmount = 0;
     }
   };
   (guardedGrant as any).__ttcGuarded = true;
@@ -1493,8 +1485,12 @@ function setupKShim(): void {
         }
 
         if (cleanReason === 'house-reward') {
-          const maxReward = allowHouseRewardBankCap ? 2000 : 500;
-          if (allowHouseRewardGrant && isOwnHouseFrameActive() && n <= maxReward) {
+          if (
+            allowHouseRewardGrant &&
+            isOwnHouseFrameActive() &&
+            allowHouseRewardMaxAmount > 0 &&
+            n <= allowHouseRewardMaxAmount
+          ) {
             return creditFruitInternal(n);
           }
           reportClientTamperSignal(
@@ -1616,9 +1612,14 @@ function setupKShim(): void {
       if (window.NetcoHome?.grant) {
         guardNetcoHomeGrant();
         const decor = window.NetcoHome.decor() || {};
-        const res = window.NetcoHome.grant(decor, amt, !!d.all, d.key || null, () => {});
-        granted = res.granted || 0;
-        dup = !!res.dup;
+        inHouseGrantPostMessage = true;
+        try {
+          const res = window.NetcoHome.grant(decor, amt, !!d.all, d.key || null, () => {});
+          granted = res.granted || 0;
+          dup = !!res.dup;
+        } finally {
+          inHouseGrantPostMessage = false;
+        }
       }
       cw.postMessage(
         {
