@@ -113,6 +113,8 @@ export function getConflictingOverlaysForOpen(target: OverlayKind): OverlayKind[
     if (kind === target) return false;
     // Guild tutorial guides the user directly into and inside the Guild modal.
     if (target === 'guild' && kind === 'guild_tutorial') return false;
+    // Lot/House gameplay tutorials guide directly from the street canvas into #lot-panel.
+    if (target === 'lot' && kind === 'gameplay_tutorial') return false;
     return true;
   });
 }

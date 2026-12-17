@@ -235,6 +235,7 @@ describe('pickNextGameplayTutorial (priority, conditions & anti-spam)', () => {
       market_day1: true,
       shop_day1: true,
       guide_shop_tools_decor_reqs: true,
+      guide_lot_intro: true,
       guide_level_up_ready: true,
       unlock_lv2: true,
       unlock_lv3_staff: true,
@@ -345,6 +346,7 @@ describe('pickNextGameplayTutorial (priority, conditions & anti-spam)', () => {
       shop_day1: true,
       guide_shop_tools_decor_reqs: true,
       guide_save_giftcode_feedback: true,
+      guide_lot_intro: true,
       guide_level_up_ready: true,
     };
 
@@ -488,3 +490,197 @@ describe('shouldYieldGuildTutorialToGameplay', () => {
     );
   });
 });
+
+describe('Land & House targeted tutorials (intro, optional build, tân gia, enter house)', () => {
+  const baseDone: Record<string, boolean> = {
+    market_day1: true,
+    shop_day1: true,
+    guide_shop_tools_decor_reqs: true,
+    guide_save_giftcode_feedback: true,
+    guide_level_up_ready: true,
+    unlock_lv2: true,
+    unlock_lv3_staff: true,
+    unlock_lotto: true,
+    unlock_lv4_app: true,
+    unlock_lv5_zalo_bank: true,
+    unlock_lv6_branch: true,
+  };
+
+  it('shows guide_lot_intro once on calm days when not yet built & not yet eligible to build', () => {
+    // Day 1: never triggers
+    const day1 = pickNextGameplayTutorial({
+      inGame: true,
+      phase: 'shop',
+      day: 1,
+      level: 1,
+      shopOpened: false,
+      guildTutorialActive: false,
+      doneMap: { ...baseDone },
+      lotOwned: false,
+      lotBuilt: false,
+      canBuildLandNow: false,
+    });
+    assert.equal(day1, null);
+
+    // Day 4 with free soft-guide budget: triggers guide_lot_intro once
+    const intro = pickNextGameplayTutorial({
+      inGame: true,
+      phase: 'shop',
+      day: 4,
+      level: 3,
+      shopOpened: false,
+      guildTutorialActive: false,
+      doneMap: { ...baseDone },
+      lastSoftGuideDay: 3,
+      lotOwned: false,
+      lotBuilt: false,
+      canBuildLandNow: false,
+    });
+    assert.equal(intro?.id, 'guide_lot_intro');
+
+    // Same day after soft guide budget used -> blocked
+    const sameDayBlocked = pickNextGameplayTutorial({
+      inGame: true,
+      phase: 'shop',
+      day: 4,
+      level: 3,
+      shopOpened: false,
+      guildTutorialActive: false,
+      doneMap: { ...baseDone },
+      lastSoftGuideDay: 4,
+      lotOwned: false,
+      lotBuilt: false,
+      canBuildLandNow: false,
+    });
+    assert.equal(sameDayBlocked, null);
+
+    // Already shown once -> never repeats
+    const repeat = pickNextGameplayTutorial({
+      inGame: true,
+      phase: 'shop',
+      day: 5,
+      level: 5,
+      shopOpened: false,
+      guildTutorialActive: false,
+      doneMap: { ...baseDone, guide_lot_intro: true },
+      lastSoftGuideDay: 4,
+      lotOwned: false,
+      lotBuilt: false,
+      canBuildLandNow: false,
+    });
+    assert.equal(repeat, null);
+  });
+
+  it('switches to optional guide_lot_build_ready once eligible (Lv.6 + 15M or land owned) and never shows intro if already eligible', () => {
+    const buildReady = pickNextGameplayTutorial({
+      inGame: true,
+      phase: 'shop',
+      day: 6,
+      level: 6,
+      shopOpened: false,
+      guildTutorialActive: false,
+      doneMap: { ...baseDone },
+      lotOwned: false,
+      lotBuilt: false,
+      canBuildLandNow: true,
+    });
+    assert.equal(buildReady?.id, 'guide_lot_build_ready');
+
+    // Suppressed during customer rush
+    const busy = pickNextGameplayTutorial({
+      inGame: true,
+      phase: 'shop',
+      day: 6,
+      level: 6,
+      shopOpened: true,
+      activeCustomerCount: 2,
+      guildTutorialActive: false,
+      doneMap: { ...baseDone },
+      lotOwned: false,
+      lotBuilt: false,
+      canBuildLandNow: true,
+    });
+    assert.equal(busy, null);
+
+    // Optional: once skipped/done, never prompts again
+    const skipped = pickNextGameplayTutorial({
+      inGame: true,
+      phase: 'shop',
+      day: 7,
+      level: 6,
+      shopOpened: false,
+      guildTutorialActive: false,
+      doneMap: { ...baseDone, guide_lot_build_ready: true },
+      lotOwned: false,
+      lotBuilt: false,
+      canBuildLandNow: true,
+    });
+    assert.equal(skipped, null);
+  });
+
+  it('guides Tân gia first while party ribbon is active, then guides Enter House after Tân gia finishes', () => {
+    const tanGia = pickNextGameplayTutorial({
+      inGame: true,
+      phase: 'shop',
+      day: 7,
+      level: 6,
+      shopOpened: false,
+      guildTutorialActive: false,
+      doneMap: { ...baseDone, guide_lot_build_ready: true },
+      lotOwned: true,
+      lotBuilt: true,
+      housePartyActive: true,
+      hasDecorItems: false,
+      houseFrameOpen: false,
+    });
+    assert.equal(tanGia?.id, 'guide_house_tan_gia');
+
+    // After cutting the ribbon (housePartyActive false), triggers guide_house_enter
+    const enterHouse = pickNextGameplayTutorial({
+      inGame: true,
+      phase: 'shop',
+      day: 7,
+      level: 6,
+      shopOpened: false,
+      guildTutorialActive: false,
+      doneMap: { ...baseDone, guide_lot_build_ready: true, guide_house_tan_gia: true },
+      lotOwned: true,
+      lotBuilt: true,
+      housePartyActive: false,
+      hasDecorItems: false,
+      houseFrameOpen: false,
+    });
+    assert.equal(enterHouse?.id, 'guide_house_enter');
+
+    // If player already decorated indoors, guide_house_enter does not fire
+    const alreadyDecorated = pickNextGameplayTutorial({
+      inGame: true,
+      phase: 'shop',
+      day: 7,
+      level: 6,
+      shopOpened: false,
+      guildTutorialActive: false,
+      doneMap: { ...baseDone, guide_lot_build_ready: true, guide_house_tan_gia: true },
+      lotOwned: true,
+      lotBuilt: true,
+      housePartyActive: false,
+      hasDecorItems: true,
+      houseFrameOpen: false,
+    });
+    assert.equal(alreadyDecorated, null);
+  });
+
+  it('seeds built/decorated veteran saves cleanly in computeBaselineDoneTutorials', () => {
+    const builtVeteran = computeBaselineDoneTutorials({
+      day: 10,
+      level: 7,
+      lotBuilt: true,
+      hasDecorItems: true,
+    });
+    assert.equal(builtVeteran.guide_lot_intro, true);
+    assert.equal(builtVeteran.guide_lot_build_ready, true);
+    assert.equal(builtVeteran.guide_house_tan_gia, true);
+    assert.equal(builtVeteran.guide_house_enter, true);
+  });
+});
+

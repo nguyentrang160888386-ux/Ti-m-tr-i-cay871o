@@ -28,7 +28,11 @@ export type GameplayTutorialId =
   | 'guide_invest_care'
   | 'unlock_lv6_branch'
   | 'unlock_lv7_vua_pets'
-  | 'unlock_lv8_xuong';
+  | 'unlock_lv8_xuong'
+  | 'guide_lot_intro'
+  | 'guide_lot_build_ready'
+  | 'guide_house_tan_gia'
+  | 'guide_house_enter';
 
 export type GameplayStepMode = 'info' | 'interact' | 'action_or_ack';
 
@@ -59,6 +63,10 @@ export interface GameplayStepSpec {
   optionalIfMissing?: boolean;
   /** True if clicking "Next" should close an open .panel-sheet before advancing */
   closeSheetOnNext?: boolean;
+  /** True if step expects #lot-panel to be open */
+  requiresLotPanel?: boolean;
+  /** Optional canvas virtual target ('lot' | 'ribbon' | 'house') when highlighting street canvas areas */
+  virtualTarget?: 'lot' | 'ribbon' | 'house';
   /** Copy in Vietnamese, English, and Indonesian (supports <b> tags) */
   text: LocalizedText3;
 }
@@ -91,7 +99,11 @@ export interface GameplayTutorialSpec {
     | 'invest_bank'
     | 'invest_premises'
     | 'invest_orchards'
-    | 'invest_care';
+    | 'invest_care'
+    | 'lot_intro'
+    | 'lot_build_ready'
+    | 'lot_tan_gia'
+    | 'lot_enter_house';
   title: LocalizedText3;
   steps: GameplayStepSpec[];
 }
@@ -116,10 +128,18 @@ export interface GameplayTutorialContext {
   investReady?: InvestEligibilityFlags;
   /** Last in-game day a soft guide ('guide' category) was completed/shown */
   lastSoftGuideDay?: number;
+  /** Land/House runtime progression flags */
+  lotOwned?: boolean;
+  lotBuilt?: boolean;
+  canBuildLandNow?: boolean;
+  housePartyActive?: boolean;
+  hasDecorItems?: boolean;
+  houseFrameOpen?: boolean;
 }
 
 export const GAMEPLAY_TUTORIAL_COOLDOWN_MS = 2400;
 export const SOFT_TUTORIAL_COOLDOWN_MS = 12000;
+export const LOT_POST_PARTY_COOLDOWN_MS = 4500;
 
 export const GAMEPLAY_TUTORIALS: readonly GameplayTutorialSpec[] = [
   {
@@ -1049,6 +1069,156 @@ export const GAMEPLAY_TUTORIALS: readonly GameplayTutorialSpec[] = [
       },
     ],
   },
+  // Land & House targeted guides (calmly paced, optional build, post-build Tân gia & Enter House)
+  {
+    id: 'guide_lot_intro',
+    category: 'guide',
+    phase: 'shop',
+    priority: 31,
+    minLevel: 1,
+    minDay: 4,
+    avoidBusyRush: true,
+    requiresCondition: 'lot_intro',
+    title: {
+      vi: 'Giới thiệu Khu đất cạnh tiệm',
+      en: 'Land Lot Beside Your Shop',
+      id: 'Lahan Kosong di Samping Toko',
+    },
+    steps: [
+      {
+        id: 'lot_intro_plot',
+        selector: '.shop-canvas',
+        virtualTarget: 'lot',
+        mode: 'action_or_ack',
+        text: {
+          vi: 'Đây là <b>Khu đất trống</b> ngay bên trái tiệm! Khi đạt <b>Cấp tiệm 6</b> và đủ <b>15 triệu</b>, bạn có thể mua đất để xây <b>Nhà riêng</b>, trang trí Tổ Ấm và nhận Xu Fruit mỗi ngày.',
+          en: 'This is the <b>empty Land Lot</b> next to your shop! Once you reach <b>Shop Lv.6</b> and <b>15M</b>, you can buy it to build your own <b>House</b>, decorate indoors, and earn daily Fruit Coins!',
+          id: 'Ini <b>Lahan Kosong</b> di sebelah tokomu! Saat mencapai <b>Toko Lv.6</b> dan <b>15 juta</b>, kamu bisa membelinya untuk membangun <b>Rumah Pribadi</b> dan mendapat Koin Fruit tiap hari!',
+        },
+      },
+    ],
+  },
+  {
+    id: 'guide_lot_build_ready',
+    category: 'unlock',
+    phase: 'shop',
+    priority: 51,
+    minLevel: 6,
+    avoidBusyRush: true,
+    requiresCondition: 'lot_build_ready',
+    title: {
+      vi: 'Đủ điều kiện xây Nhà riêng (Không bắt buộc)',
+      en: 'House Lot Ready to Build (Optional)',
+      id: 'Lahan Siap Dibangun Rumah (Opsional)',
+    },
+    steps: [
+      {
+        id: 'lot_build_open',
+        selector: '.shop-canvas',
+        virtualTarget: 'lot',
+        mode: 'interact',
+        text: {
+          vi: 'Bạn đã đủ điều kiện mua đất & xây <b>Nhà riêng</b> (không bắt buộc)! Chạm vào <b>Khu đất</b> để mở bảng xem thử, hoặc bấm <b>Bỏ qua</b> nếu muốn để sau nhé.',
+          en: 'You now qualify to buy the land & build your <b>House</b> (optional)! Tap the <b>Land Lot</b> to check it out, or tap <b>Skip</b> anytime to save it for later.',
+          id: 'Kamu sudah memenuhi syarat membeli lahan & membangun <b>Rumah</b> (opsional)! Ketuk <b>Lahan</b> untuk melihatnya, atau ketuk <b>Lewati</b> jika ingin nanti saja.',
+        },
+      },
+      {
+        id: 'lot_build_buy',
+        selector: '#lot-panel .lp-foot .btn-green',
+        fallbackSelector: '#lot-panel .lp-foot',
+        mode: 'interact',
+        requiresLotPanel: true,
+        optionalIfMissing: true,
+        allowedDialogs: ['#lot-panel'],
+        text: {
+          vi: 'Bấm <b>Mua đất · 15 triệu</b> để sở hữu khu đất này (nếu chưa muốn chi tiền lúc này bạn có thể bấm <b>Bỏ qua</b>).',
+          en: 'Tap <b>Buy Land · 15M</b> to claim this lot (or tap <b>Skip</b> if you prefer to spend your cash elsewhere first).',
+          id: 'Ketuk <b>Beli Lahan · 15 jt</b> untuk memiliki lahan ini (atau ketuk <b>Lewati</b> jika ingin menunda dulu).',
+        },
+      },
+      {
+        id: 'lot_build_construct',
+        selector: '#lot-panel .lp-foot .btn-yellow',
+        fallbackSelector: '#lot-panel .lp-foot',
+        mode: 'action_or_ack',
+        requiresLotPanel: true,
+        allowedDialogs: ['#lot-panel'],
+        text: {
+          vi: 'Xong đất rồi! Bấm <b>Xây nhà</b> ngay đây để dựng căn nhà đầu tiên của bạn (đã gồm trong giá đất, không tốn thêm tiền)!',
+          en: 'Land is yours! Tap <b>Build House</b> right here to raise your starter home (included in the land price at no extra cost)!',
+          id: 'Lahan sudah milikmu! Ketuk <b>Bangun Rumah</b> di sini untuk mendirikan rumah pertamamu (sudah termasuk harga lahan)!',
+        },
+      },
+    ],
+  },
+  {
+    id: 'guide_house_tan_gia',
+    category: 'unlock',
+    phase: 'shop',
+    priority: 52,
+    minLevel: 1,
+    avoidBusyRush: true,
+    requiresCondition: 'lot_tan_gia',
+    title: {
+      vi: 'Tân gia · Cắt băng khánh thành',
+      en: 'Housewarming Ribbon-Cutting',
+      id: 'Syukuran Rumah Baru',
+    },
+    steps: [
+      {
+        id: 'lot_tan_gia_ribbon',
+        selector: '.shop-canvas',
+        virtualTarget: 'ribbon',
+        mode: 'interact',
+        text: {
+          vi: 'Chúc mừng nhà mới xây xong! Chạm vào <b>dải ruy-băng đỏ trước cửa nhà</b> để bấm lễ <b>Tân gia / Cắt băng khánh thành</b> nha!',
+          en: 'Your new house is built! Tap the <b>red ribbon in front of the door</b> to celebrate your <b>Housewarming</b>!',
+          id: 'Rumah barumu selesai dibangun! Ketuk <b>pita merah di depan pintu</b> untuk merayakan <b>Syukuran Rumah Baru</b>!',
+        },
+      },
+    ],
+  },
+  {
+    id: 'guide_house_enter',
+    category: 'unlock',
+    phase: 'shop',
+    priority: 53,
+    minLevel: 1,
+    avoidBusyRush: true,
+    requiresCondition: 'lot_enter_house',
+    title: {
+      vi: 'Hướng dẫn vào nhà trang trí',
+      en: 'Enter Your House Guide',
+      id: 'Panduan Masuk ke Rumah',
+    },
+    steps: [
+      {
+        id: 'lot_enter_open_panel',
+        selector: '.shop-canvas',
+        virtualTarget: 'house',
+        mode: 'interact',
+        text: {
+          vi: 'Tân gia xong rồi! Chạm vào <b>ngôi nhà</b> để mở bảng nhà và bước vào bên trong tham quan nhé.',
+          en: 'Housewarming complete! Tap your <b>house</b> to open the house panel and step inside.',
+          id: 'Syukuran selesai! Ketuk <b>rumahmu</b> untuk membuka panel rumah dan masuk ke dalam.',
+        },
+      },
+      {
+        id: 'lot_enter_btn',
+        selector: '#lot-panel .lp-in',
+        fallbackSelector: '#lot-panel .lp-acts',
+        mode: 'action_or_ack',
+        requiresLotPanel: true,
+        allowedDialogs: ['#lot-panel'],
+        text: {
+          vi: 'Bấm nút <b>Vào nhà</b> ở đây để vào bên trong bày trí nội thất Tổ Ấm (lúc bạn ở trong nhà, tiệm ngoài phố vẫn bán bình thường nha!).',
+          en: 'Tap <b>Enter House</b> here to step inside and decorate your home (your fruit shop outside keeps running smoothly while you are inside!).',
+          id: 'Ketuk <b>Masuk Rumah</b> di sini untuk mendekorasi bagian dalam rumah (tokomu di luar tetap berjalan normal saat kamu di dalam!).',
+        },
+      },
+    ],
+  },
 ];
 
 export function getGameplayTutorialById(id: GameplayTutorialId | null | undefined): GameplayTutorialSpec | null {
@@ -1080,6 +1250,14 @@ export function meetsTutorialCondition(
       return Boolean(ctx.investTabVisible) && Boolean(inv.orchards);
     case 'invest_care':
       return Boolean(ctx.investTabVisible) && Boolean(inv.care);
+    case 'lot_intro':
+      return !ctx.lotBuilt && !ctx.canBuildLandNow;
+    case 'lot_build_ready':
+      return !ctx.lotBuilt && Boolean(ctx.canBuildLandNow);
+    case 'lot_tan_gia':
+      return Boolean(ctx.lotBuilt) && Boolean(ctx.housePartyActive);
+    case 'lot_enter_house':
+      return Boolean(ctx.lotBuilt) && !ctx.housePartyActive && !ctx.hasDecorItems && !ctx.houseFrameOpen;
     default:
       return true;
   }
@@ -1093,10 +1271,21 @@ export function meetsTutorialCondition(
 export function computeBaselineDoneTutorials(input: {
   day: number;
   level: number;
+  lotBuilt?: boolean;
+  hasDecorItems?: boolean;
 }): Record<string, boolean> {
   const day = Math.max(1, Math.floor(Number(input.day) || 1));
   const level = Math.max(1, Math.floor(Number(input.level) || 1));
   const seeded: Record<string, boolean> = {};
+
+  if (input.lotBuilt) {
+    seeded.guide_lot_intro = true;
+    seeded.guide_lot_build_ready = true;
+    if (input.hasDecorItems) {
+      seeded.guide_house_tan_gia = true;
+      seeded.guide_house_enter = true;
+    }
+  }
 
   if (day <= 1 && level <= 1) {
     return seeded;

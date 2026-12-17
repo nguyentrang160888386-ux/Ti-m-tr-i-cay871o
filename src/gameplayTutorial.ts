@@ -10,6 +10,7 @@
 import { isVisibleBlockingElementMetrics } from './guildLogic';
 import {
   GAMEPLAY_TUTORIAL_COOLDOWN_MS,
+  LOT_POST_PARTY_COOLDOWN_MS,
   SOFT_TUTORIAL_COOLDOWN_MS,
   type GameplayStepSpec,
   type GameplayTutLang,
@@ -43,6 +44,11 @@ export interface GameplayTutRuntime {
   canUpgradeNow?: boolean;
   investTabVisible?: boolean;
   investReady?: InvestEligibilityFlags;
+  lotOwned?: boolean;
+  lotBuilt?: boolean;
+  canBuildLandNow?: boolean;
+  housePartyActive?: boolean;
+  hasDecorItems?: boolean;
   renderText?: (html: string) => any;
   markBuiltInTutorial?: (key: string) => void;
 }
@@ -54,6 +60,71 @@ let activeTutId: GameplayTutorialId | null = null;
 let activeStepIdx = 0;
 let activeSaveKey = '';
 let lastCompletedAt = 0;
+let lastCompletedTutId: GameplayTutorialId | null = null;
+let lastLotPhotoClosedAt = 0;
+let wasLotPhotoOpen = false;
+let tutorialPannedLotCamera = false;
+
+interface LiveLotStateSnapshot {
+  lotOwned: boolean;
+  lotBuilt: boolean;
+  canBuildLandNow: boolean;
+  housePartyActive: boolean;
+  hasDecorItems: boolean;
+  lotPanelOpen: boolean;
+  lotPhotoOpen: boolean;
+  houseFrameOpen: boolean;
+}
+
+function isDomVisibleById(id: string): boolean {
+  if (typeof document === 'undefined') return false;
+  const el = document.getElementById(id);
+  return Boolean(el && el.isConnected && !el.hidden && el.style.display !== 'none');
+}
+
+function getLiveLotState(rtProps?: Partial<GameplayTutRuntime>): LiveLotStateSnapshot {
+  const home = typeof window !== 'undefined' ? (window as any).__TTC_HOME : null;
+  const live = typeof home?.getLotTutorialState === 'function' ? home.getLotTutorialState() : null;
+  return {
+    lotOwned: Boolean(live ? live.lotOwned : rtProps?.lotOwned),
+    lotBuilt: Boolean(live ? live.lotBuilt : rtProps?.lotBuilt),
+    canBuildLandNow: Boolean(live ? live.canBuildLandNow : rtProps?.canBuildLandNow),
+    housePartyActive: Boolean(live ? live.housePartyActive : rtProps?.housePartyActive),
+    hasDecorItems: Boolean(live ? live.hasDecorItems : rtProps?.hasDecorItems),
+    lotPanelOpen: Boolean(live ? live.lotPanelOpen : isDomVisibleById('lot-panel')),
+    lotPhotoOpen: Boolean(live ? live.lotPhotoOpen : isDomVisibleById('lot-photo')),
+    houseFrameOpen: Boolean(live ? live.houseFrameOpen : home?.isHouseOpen?.() || isDomVisibleById('house-frame')),
+  };
+}
+
+function syncLotPhotoClosedTimestamp(rtProps?: Partial<GameplayTutRuntime>): LiveLotStateSnapshot {
+  const lot = getLiveLotState(rtProps);
+  if (lot.lotPhotoOpen) {
+    wasLotPhotoOpen = true;
+  } else if (wasLotPhotoOpen) {
+    wasLotPhotoOpen = false;
+    lastLotPhotoClosedAt = Date.now();
+  }
+  return lot;
+}
+
+function restoreLotCameraIfNeeded(keepCamera = false, rtProps?: Partial<GameplayTutRuntime>): void {
+  const didPan = tutorialPannedLotCamera;
+  tutorialPannedLotCamera = false;
+  if (!didPan || keepCamera) return;
+  const lot = getLiveLotState(rtProps);
+  if (
+    lot.lotPanelOpen ||
+    lot.houseFrameOpen ||
+    lot.lotPhotoOpen ||
+    (lot.lotBuilt && lot.housePartyActive)
+  ) {
+    return;
+  }
+  try {
+    (window as any).__TTC_HOME?.setCameraOnLot?.(false);
+  } catch {}
+}
 
 function emitChange(): void {
   subs.forEach((fn) => {
@@ -124,10 +195,20 @@ function saveRecord(saveKey: string, rec: StoredTutRecord): void {
   } catch {}
 }
 
-function ensureRecord(saveKey: string, day: number, level: number): StoredTutRecord {
+function ensureRecord(
+  saveKey: string,
+  day: number,
+  level: number,
+  extra?: { lotBuilt?: boolean; hasDecorItems?: boolean },
+): StoredTutRecord {
   const existing = loadRecord(saveKey);
   if (existing && existing.seeded) return existing;
-  const baseline = computeBaselineDoneTutorials({ day, level });
+  const baseline = computeBaselineDoneTutorials({
+    day,
+    level,
+    lotBuilt: extra?.lotBuilt,
+    hasDecorItems: extra?.hasDecorItems,
+  });
   const merged: StoredTutRecord = {
     seeded: true,
     done: { ...baseline, ...(existing?.done || {}) },
@@ -145,7 +226,8 @@ export function getActiveGameplayTutorialId(): GameplayTutorialId | null {
   return activeTutId;
 }
 
-export function dismissGameplayTutorialActive(): void {
+export function dismissGameplayTutorialActive(opts?: { keepLotCamera?: boolean }): void {
+  restoreLotCameraIfNeeded(Boolean(opts?.keepLotCamera));
   if (activeTutId !== null) {
     activeTutId = null;
     activeStepIdx = 0;
@@ -159,9 +241,13 @@ export function markGameplayTutorialDone(
   tutId: GameplayTutorialId,
   day = 1,
   level = 1,
+  opts?: { keepLotCamera?: boolean; lotBuilt?: boolean; hasDecorItems?: boolean },
 ): void {
   if (!saveKey) return;
-  const rec = ensureRecord(saveKey, day, level);
+  const rec = ensureRecord(saveKey, day, level, {
+    lotBuilt: opts?.lotBuilt,
+    hasDecorItems: opts?.hasDecorItems,
+  });
   rec.done[tutId] = true;
   const spec = getGameplayTutorialById(tutId);
   if (spec?.category === 'guide') {
@@ -169,6 +255,11 @@ export function markGameplayTutorialDone(
   }
   saveRecord(saveKey, rec);
   lastCompletedAt = Date.now();
+  lastCompletedTutId = tutId;
+  restoreLotCameraIfNeeded(Boolean(opts?.keepLotCamera), {
+    lotBuilt: opts?.lotBuilt,
+    hasDecorItems: opts?.hasDecorItems,
+  });
   if (activeTutId === tutId) {
     activeTutId = null;
     activeStepIdx = 0;
@@ -268,7 +359,12 @@ function hasUnexpectedBlockingUi(allowedDialogs: string[] = []): boolean {
   if ((window as any).__TTC_GUILD?.isOpen?.()) return true;
   if ((window as any).__TTC_VISIT?.isOpen?.()) return true;
   if ((window as any).NetcoTemple?.isOpen?.()) return true;
-  if ((window as any).__TTC_HOME?.isOpen?.()) return true;
+
+  const allowLotPanel = allowedDialogs.some((s) => s.includes('#lot-panel'));
+  if ((window as any).__TTC_HOME?.isHouseOpen?.() || isDomVisibleById('house-frame')) return true;
+  if (!allowLotPanel && ((window as any).__TTC_HOME?.isModalOpen?.() || isDomVisibleById('lot-panel'))) {
+    return true;
+  }
 
   // Check overlay sync ignoring gameplay & guild tutorial flags
   const allowSheet = allowedDialogs.some((s) => s.includes('sheet') || s.includes('bargain'));
@@ -278,6 +374,7 @@ function hasUnexpectedBlockingUi(allowedDialogs: string[] = []): boolean {
     (window as any).__TTC_OVERLAY_SYNC?.isShopOverlayPaused?.({
       guildTutorialActive: false,
       gameplayTutorialActive: false,
+      ...(allowLotPanel ? { lotOpen: false } : {}),
     })
   ) {
     return true;
@@ -311,6 +408,10 @@ function hasUnexpectedBlockingUi(allowedDialogs: string[] = []): boolean {
     '.ttc-xm-root',
     '#hl-pop',
     '#ttc-buff-pop',
+    '#lot-panel',
+    '#lot-photo',
+    '#house-frame',
+    '.netco-hp-wrap',
   ].join(', ');
 
   const nodes = document.querySelectorAll(blockerSel);
@@ -428,6 +529,11 @@ function renderGameplayTutorialHost(rt: GameplayTutRuntime) {
   const canUpgradeNow = Boolean(rt.canUpgradeNow);
   const investTabVisible = Boolean(rt.investTabVisible);
   const investReady: InvestEligibilityFlags = rt.investReady || {};
+  const lotOwned = Boolean(rt.lotOwned);
+  const lotBuilt = Boolean(rt.lotBuilt);
+  const canBuildLandNow = Boolean(rt.canBuildLandNow);
+  const housePartyActive = Boolean(rt.housePartyActive);
+  const hasDecorItems = Boolean(rt.hasDecorItems);
   const saveKey = String(rt.saveScopeKey || '').trim();
 
   const [, setTick] = I(0);
@@ -440,6 +546,7 @@ function renderGameplayTutorialHost(rt: GameplayTutRuntime) {
   const cartAtStepStartRef = L(0);
   const levelAtTutStartRef = L(1);
   const tiemSeenOpenRef = L(false);
+  const lotPanelSeenOpenRef = L(false);
   const latestPropsRef = L({
     inGame,
     phase,
@@ -452,6 +559,11 @@ function renderGameplayTutorialHost(rt: GameplayTutRuntime) {
     canUpgradeNow,
     investTabVisible,
     investReady,
+    lotOwned,
+    lotBuilt,
+    canBuildLandNow,
+    housePartyActive,
+    hasDecorItems,
     saveKey,
   });
   latestPropsRef.current = {
@@ -466,6 +578,11 @@ function renderGameplayTutorialHost(rt: GameplayTutRuntime) {
     canUpgradeNow,
     investTabVisible,
     investReady,
+    lotOwned,
+    lotBuilt,
+    canBuildLandNow,
+    housePartyActive,
+    hasDecorItems,
     saveKey,
   };
 
@@ -476,13 +593,29 @@ function renderGameplayTutorialHost(rt: GameplayTutRuntime) {
     return () => subs.delete(fn);
   }, []);
 
+  // Track #lot-photo closing smoothly even when no tutorial is currently active
+  qf(() => {
+    if (!inGame) {
+      wasLotPhotoOpen = false;
+      return;
+    }
+    const iv = window.setInterval(() => {
+      syncLotPhotoClosedTimestamp(latestPropsRef.current);
+    }, 350);
+    return () => window.clearInterval(iv);
+  }, [inGame]);
+
   // Reset active tutorial if save/phase changes away from the active tutorial's phase
   qf(() => {
     if (!inGame || !saveKey) {
       if (activeTutId !== null) dismissGameplayTutorialActive();
       return;
     }
-    ensureRecord(saveKey, day, level);
+    const lotState = getLiveLotState(latestPropsRef.current);
+    ensureRecord(saveKey, day, level, {
+      lotBuilt: lotState.lotBuilt,
+      hasDecorItems: lotState.hasDecorItems,
+    });
     if (activeTutId) {
       const spec = getGameplayTutorialById(activeTutId);
       if (!spec || spec.phase !== phase || activeSaveKey !== saveKey) {
@@ -499,11 +632,15 @@ function renderGameplayTutorialHost(rt: GameplayTutRuntime) {
       if (!alive || activeTutId !== null) return;
       const cur = latestPropsRef.current;
       if (!cur.inGame || !cur.saveKey) return;
+      const lotState = syncLotPhotoClosedTimestamp(cur);
       const sinceDone = lastCompletedAt > 0 ? Date.now() - lastCompletedAt : Number.POSITIVE_INFINITY;
       if (sinceDone < GAMEPLAY_TUTORIAL_COOLDOWN_MS) return;
       if (hasUnexpectedBlockingUi([])) return;
 
-      const rec = ensureRecord(cur.saveKey, cur.day, cur.level);
+      const rec = ensureRecord(cur.saveKey, cur.day, cur.level, {
+        lotBuilt: lotState.lotBuilt,
+        hasDecorItems: lotState.hasDecorItems,
+      });
       const next = pickNextGameplayTutorial({
         inGame: cur.inGame,
         phase: cur.phase,
@@ -518,11 +655,31 @@ function renderGameplayTutorialHost(rt: GameplayTutRuntime) {
         investTabVisible: cur.investTabVisible,
         investReady: cur.investReady,
         lastSoftGuideDay: rec.lastSoftGuideDay,
+        lotOwned: lotState.lotOwned,
+        lotBuilt: lotState.lotBuilt,
+        canBuildLandNow: lotState.canBuildLandNow,
+        housePartyActive: lotState.housePartyActive,
+        hasDecorItems: lotState.hasDecorItems,
+        houseFrameOpen: lotState.houseFrameOpen,
       });
       if (!next) return;
 
-      // Extra breathing room before starting a soft informational guide
+      // Extra breathing room before starting a soft informational guide or post-level6/post-party house prompts
       if (next.category === 'guide' && sinceDone < SOFT_TUTORIAL_COOLDOWN_MS) return;
+      if (
+        next.id === 'guide_lot_build_ready' &&
+        lastCompletedTutId === 'unlock_lv6_branch' &&
+        sinceDone < SOFT_TUTORIAL_COOLDOWN_MS
+      ) {
+        return;
+      }
+      if (next.id === 'guide_house_enter') {
+        const sincePhotoClosed =
+          lastLotPhotoClosedAt > 0 ? Date.now() - lastLotPhotoClosedAt : Number.POSITIVE_INFINITY;
+        if (sinceDone < LOT_POST_PARTY_COOLDOWN_MS || sincePhotoClosed < LOT_POST_PARTY_COOLDOWN_MS) {
+          return;
+        }
+      }
 
       // Verify first usable step target is mounted before taking over
       let startIdx = 0;
@@ -537,8 +694,20 @@ function renderGameplayTutorialHost(rt: GameplayTutRuntime) {
         return; // Wait until target mounts
       }
       if (startIdx >= next.steps.length) {
-        markGameplayTutorialDone(cur.saveKey, next.id, cur.day, cur.level);
+        markGameplayTutorialDone(cur.saveKey, next.id, cur.day, cur.level, {
+          lotBuilt: lotState.lotBuilt,
+          hasDecorItems: lotState.hasDecorItems,
+        });
         return;
+      }
+
+      if (next.steps[startIdx]?.virtualTarget) {
+        try {
+          (window as any).__TTC_HOME?.setCameraOnLot?.(true);
+          tutorialPannedLotCamera = true;
+        } catch {}
+      } else {
+        tutorialPannedLotCamera = false;
       }
 
       activeTutId = next.id;
@@ -550,6 +719,7 @@ function renderGameplayTutorialHost(rt: GameplayTutRuntime) {
       cartAtStepStartRef.current = cur.cartCount;
       levelAtTutStartRef.current = cur.level;
       tiemSeenOpenRef.current = Boolean(document.querySelector('.tiem-sheet'));
+      lotPanelSeenOpenRef.current = lotState.lotPanelOpen;
       emitChange();
       notifyOverlaySync();
     };
@@ -571,23 +741,38 @@ function renderGameplayTutorialHost(rt: GameplayTutRuntime) {
     canUpgradeNow,
     hasNextLevel,
     investTabVisible,
+    lotOwned,
+    lotBuilt,
+    canBuildLandNow,
+    housePartyActive,
+    hasDecorItems,
   ]);
 
-  const finishActive = (tutId: GameplayTutorialId) => {
+  const finishActive = (tutId: GameplayTutorialId, opts?: { keepLotCamera?: boolean }) => {
     const cur = latestPropsRef.current;
+    const lotState = getLiveLotState(cur);
     if (tutId === 'market_day1') {
       rt.markBuiltInTutorial?.('market_intro');
       rt.markBuiltInTutorial?.('bargain_intro');
     } else if (tutId === 'shop_day1') {
       rt.markBuiltInTutorial?.('panel_intro');
     }
-    markGameplayTutorialDone(cur.saveKey, tutId, cur.day, cur.level);
+    markGameplayTutorialDone(cur.saveKey, tutId, cur.day, cur.level, {
+      keepLotCamera: opts?.keepLotCamera,
+      lotBuilt: lotState.lotBuilt,
+      hasDecorItems: lotState.hasDecorItems,
+    });
   };
 
-  const advanceStep = (fromStep: GameplayStepSpec, tutId: GameplayTutorialId, nextIdx: number) => {
+  const advanceStep = (
+    fromStep: GameplayStepSpec,
+    tutId: GameplayTutorialId,
+    nextIdx: number,
+    opts?: { keepLotCamera?: boolean },
+  ) => {
     const spec = getGameplayTutorialById(tutId);
     if (!spec) {
-      dismissGameplayTutorialActive();
+      dismissGameplayTutorialActive(opts);
       return;
     }
 
@@ -626,7 +811,7 @@ function renderGameplayTutorialHost(rt: GameplayTutRuntime) {
     }
 
     if (idx >= spec.steps.length) {
-      finishActive(tutId);
+      finishActive(tutId, opts);
       return;
     }
 
@@ -688,13 +873,80 @@ function renderGameplayTutorialHost(rt: GameplayTutRuntime) {
         return;
       }
 
+      // Dynamic validity & live state progression for Land & House tutorials
+      const lotState = syncLotPhotoClosedTimestamp(cur);
+      if (lotState.lotPanelOpen) {
+        lotPanelSeenOpenRef.current = true;
+      }
+
+      if (spec.id === 'guide_lot_intro') {
+        if (lotState.lotBuilt || lotState.canBuildLandNow) {
+          dismissGameplayTutorialActive();
+          return;
+        }
+        if (lotState.lotPanelOpen) {
+          finishActive(spec.id, { keepLotCamera: true });
+          return;
+        }
+      } else if (spec.id === 'guide_lot_build_ready') {
+        if (lotState.lotBuilt) {
+          finishActive(spec.id, { keepLotCamera: true });
+          return;
+        }
+        if (!lotState.canBuildLandNow) {
+          dismissGameplayTutorialActive();
+          return;
+        }
+        if (activeStepIdx === 0 && lotState.lotPanelOpen) {
+          advanceStep(spec.steps[0], spec.id, lotState.lotOwned ? 2 : 1, { keepLotCamera: true });
+          return;
+        }
+        if (activeStepIdx === 1 && lotState.lotOwned) {
+          advanceStep(spec.steps[1], spec.id, 2, { keepLotCamera: true });
+          return;
+        }
+      } else if (spec.id === 'guide_house_tan_gia') {
+        if (!lotState.lotBuilt) {
+          dismissGameplayTutorialActive();
+          return;
+        }
+        if (!lotState.housePartyActive) {
+          finishActive(spec.id, { keepLotCamera: true });
+          return;
+        }
+      } else if (spec.id === 'guide_house_enter') {
+        if (!lotState.lotBuilt || lotState.housePartyActive || lotState.hasDecorItems) {
+          finishActive(spec.id, { keepLotCamera: lotState.houseFrameOpen || lotState.lotPhotoOpen });
+          return;
+        }
+        if (lotState.houseFrameOpen) {
+          finishActive(spec.id, { keepLotCamera: true });
+          return;
+        }
+        if (activeStepIdx === 0 && lotState.lotPanelOpen) {
+          advanceStep(spec.steps[0], spec.id, 1, { keepLotCamera: true });
+          return;
+        }
+      }
+
       const step = spec.steps[activeStepIdx];
       if (!step) {
         finishActive(spec.id);
         return;
       }
 
-      // 1. Auto-advance checks for TIỆM sheet & tab-driven tutorials
+      // Ensure camera glides smoothly to the House Lot for street-canvas virtual targets
+      if (step.virtualTarget) {
+        const home = (window as any).__TTC_HOME;
+        if (home && !home.isCameraOnLot?.()) {
+          try {
+            home.setCameraOnLot?.(true);
+            tutorialPannedLotCamera = true;
+          } catch {}
+        }
+      }
+
+      // 1. Auto-advance checks for TIỆM sheet, #lot-panel & tab-driven tutorials
       const tiemOpen = Boolean(document.querySelector('.tiem-sheet'));
       if (tiemOpen) {
         tiemSeenOpenRef.current = true;
@@ -723,6 +975,21 @@ function renderGameplayTutorialHost(rt: GameplayTutRuntime) {
           document.querySelector(`.tiem-tabs [data-tab="${step.autoAdvanceIfTabActive}"].active`)
         ) {
           advanceStep(step, spec.id, activeStepIdx + 1);
+          return;
+        }
+      }
+      if (step.requiresLotPanel) {
+        if (!lotState.lotPanelOpen) {
+          const elapsed = Date.now() - stepEnteredAtRef.current;
+          if (lotPanelSeenOpenRef.current && elapsed > 220) {
+            finishActive(spec.id);
+            return;
+          }
+          if (!lotPanelSeenOpenRef.current && elapsed > 1400) {
+            finishActive(spec.id);
+            return;
+          }
+          setRect(null);
           return;
         }
       }
@@ -824,7 +1091,28 @@ function renderGameplayTutorialHost(rt: GameplayTutRuntime) {
         return;
       }
 
-      // 4. Locate and measure target element
+      // 4. Locate and measure target element (supporting street-canvas virtual targets)
+      if (step.virtualTarget) {
+        const home = (window as any).__TTC_HOME;
+        if (home?.isCameraPanningToLot?.()) {
+          missingSinceRef.current = 0;
+          setRect(null);
+          return;
+        }
+        const vRect = home?.getLotSpotlightRect?.(step.virtualTarget) || null;
+        if (vRect) {
+          missingSinceRef.current = 0;
+          setRect(vRect);
+          return;
+        }
+        if (!missingSinceRef.current) missingSinceRef.current = Date.now();
+        setRect(null);
+        if (Date.now() - missingSinceRef.current > 2400) {
+          advanceStep(step, spec.id, activeStepIdx + 1);
+        }
+        return;
+      }
+
       const target = queryStepTarget(step);
       if (!target) {
         if (!missingSinceRef.current) missingSinceRef.current = Date.now();
@@ -865,7 +1153,20 @@ function renderGameplayTutorialHost(rt: GameplayTutRuntime) {
       window.removeEventListener('resize', sync);
       window.removeEventListener('scroll', sync, true);
     };
-  }, [activeTutId, activeStepIdx, phase, shopOpened, cartCount, level, canUpgradeNow]);
+  }, [
+    activeTutId,
+    activeStepIdx,
+    phase,
+    shopOpened,
+    cartCount,
+    level,
+    canUpgradeNow,
+    lotOwned,
+    lotBuilt,
+    canBuildLandNow,
+    housePartyActive,
+    hasDecorItems,
+  ]);
 
   // Listen for clicks on target element for action_or_ack steps so tapping the button completes cleanly
   qf(() => {
@@ -884,7 +1185,10 @@ function renderGameplayTutorialHost(rt: GameplayTutRuntime) {
         // Do NOT close the sheet when the user intentionally clicked an inside-sheet CTA
         // (e.g. clicking Báo lỗi/Góp ý, Ngân hàng, or Nâng cấp tiệm).
         const stepWithoutAutoClose: GameplayStepSpec = { ...step, closeSheetOnNext: false };
-        advanceStep(stepWithoutAutoClose, spec.id, activeStepIdx + 1);
+        const keepLotCamera = Boolean(
+          step.virtualTarget || step.id === 'lot_build_construct' || step.id === 'lot_enter_btn',
+        );
+        advanceStep(stepWithoutAutoClose, spec.id, activeStepIdx + 1, { keepLotCamera });
       }
     };
 

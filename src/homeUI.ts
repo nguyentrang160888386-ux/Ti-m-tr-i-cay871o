@@ -1043,72 +1043,11 @@ function markLotSwipeHintSeen(): void {
 }
 
 function maybeShowLotSwipeHint(canvas: HTMLCanvasElement | null): void {
-  if (typeof document === 'undefined' || !canvas) return;
-  if (hasSeenLotSwipeHint() || cameraOnLot) {
-    hideLotSwipeHintDom(true);
-    return;
-  }
-  if (document.getElementById('ttc-lot-swipe-hint') || lotSwipeHintTimer) return;
-  lotSwipeHintTimer = setTimeout(() => {
-    lotSwipeHintTimer = null;
-    if (!canvas.isConnected || hasSeenLotSwipeHint() || cameraOnLot) return;
-    const stage = canvas.closest('.shop-stage') as HTMLElement | null;
-    if (!stage || document.getElementById('ttc-lot-swipe-hint')) return;
-
-    const hint = document.createElement('div');
-    hint.id = 'ttc-lot-swipe-hint';
-    hint.setAttribute('role', 'button');
-    hint.setAttribute('tabindex', '0');
-    hint.setAttribute('aria-label', 'Hướng dẫn vuốt màn hình sang phải để qua Khu Đất');
-    hint.innerHTML = `
-      <span class="ttc-lsh-ico" aria-hidden="true">${LOT_HINT_HOUSE_SVG}</span>
-      <span class="ttc-lsh-body">
-        <span class="ttc-lsh-title">Có Khu Đất bên trái!</span>
-        <span class="ttc-lsh-sub">
-          <span>Vuốt sang phải</span>
-          <span class="ttc-lsh-arrow" aria-hidden="true">
-            <svg width="14" height="12" viewBox="0 0 14 12" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M1.5 6H11.5M8 2.25L12 6L8 9.75" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          </span>
-          <span>để xem</span>
-        </span>
-      </span>
-      <button type="button" class="ttc-lsh-close" aria-label="Đóng hướng dẫn">×</button>
-    `;
-
-    const closeBtn = hint.querySelector('.ttc-lsh-close') as HTMLButtonElement | null;
-    closeBtn?.addEventListener('pointerdown', (ev) => ev.stopPropagation());
-    closeBtn?.addEventListener('click', (ev) => {
-      ev.stopPropagation();
-      window.CuteSfx?.tapSoon?.();
-      markLotSwipeHintSeen();
-    });
-
-    const glideToLot = (ev: Event) => {
-      ev.stopPropagation();
-      window.CuteSfx?.tapSoon?.();
-      cameraOnLot = true;
-      targetPanX = getLotCenterPanX(lastEyeRef);
-      markLotSwipeHintSeen();
-    };
-
-    hint.addEventListener('pointerdown', (ev) => ev.stopPropagation());
-    hint.addEventListener('click', glideToLot);
-    hint.addEventListener('keydown', (ev) => {
-      if (ev.key === 'Enter' || ev.key === ' ') {
-        ev.preventDefault();
-        glideToLot(ev);
-      } else if (ev.key === 'Escape') {
-        ev.preventDefault();
-        markLotSwipeHintSeen();
-      }
-    });
-
-    stage.appendChild(hint);
-    requestAnimationFrame(() => {
-      hint.classList.add('show');
-    });
-  }, 900);
+  // Replaced by targeted spotlight guides (guide_lot_intro / guide_lot_build_ready / guide_house_tan_gia / guide_house_enter)
+  void canvas;
+  hideLotSwipeHintDom(true);
 }
+
 
 function updateFloatingCameraButton(): void {
   // No floating DOM buttons — camera pans directly by dragging shop-canvas or tapping the visible House Lot beside the shop
@@ -2537,6 +2476,137 @@ if (typeof window !== 'undefined') {
       if (on) {
         markLotSwipeHintSeen();
       }
+    },
+    isCameraPanningToLot: () => {
+      if (!cameraOnLot || !lastEyeRef) return false;
+      const goal = getLotCenterPanX(lastEyeRef);
+      const curPan = Number(lastEyeRef.panX ?? 0);
+      return Math.abs(goal - curPan) > 18;
+    },
+    getLotTutorialState: () => {
+      const V = getGameV();
+      const mh = ensureMetaHomeContainer();
+      const lot = window.Lot?.state?.() || mh.homeLot || {};
+      const party = window.HouseCelebration?.party?.() || null;
+      const partyAge = party && Number(party.at) > 0 ? Date.now() - Number(party.at) : Number.POSITIVE_INFINITY;
+      const housePartyActive = Boolean(
+        lot?.built && party && !party.cut && partyAge >= 0 && partyAge < 6 * 3600000,
+      );
+      const floors = Array.isArray(mh?.homeDecor?.floors) ? mh.homeDecor.floors : [];
+      const hasFloorItems = floors.some((f: any) => Array.isArray(f?.items) && f.items.length > 0);
+      const hasDecorItems = Boolean(hasFloorItems || Number(mh?.homeDecor?.p?.hs) > 0);
+      const panelEl = typeof document !== 'undefined' ? document.getElementById('lot-panel') : null;
+      const photoEl = typeof document !== 'undefined' ? document.getElementById('lot-photo') : null;
+      const shopLv = Math.max(1, Math.floor(Number(V?.state?.level) || 1));
+      const money = Math.max(0, Math.round(Number(V?.state?.money) || 0));
+      const landLevel = Math.max(1, Math.floor(Number(window.Lot?.LAND_LEVEL) || 6));
+      const landCost = Math.max(0, Math.round(Number(window.Lot?.LAND) || 15_000_000));
+      const lotOwned = Boolean(lot?.owned);
+      const lotBuilt = Boolean(lot?.built);
+      return {
+        landLevel,
+        landCost,
+        lotOwned,
+        lotBuilt,
+        lotBuilding: Boolean(lot?.build),
+        canBuildLandNow: !lotBuilt && shopLv >= landLevel && (lotOwned || money >= landCost),
+        housePartyActive,
+        hasDecorItems,
+        lotPanelOpen: Boolean(panelEl && panelEl.isConnected && !panelEl.hidden && panelEl.style.display !== 'none'),
+        lotPhotoOpen: Boolean(photoEl && photoEl.isConnected && !photoEl.hidden && photoEl.style.display !== 'none'),
+        houseFrameOpen: isHouseFrameActive(),
+      };
+    },
+    getLotSpotlightRect: (kind: 'lot' | 'ribbon' | 'house') => {
+      const eye = lastEyeRef;
+      const canvas = eye?.st?.canvas as HTMLCanvasElement | undefined;
+      if (!eye || !canvas || !canvas.isConnected) return null;
+      if (!cameraOnLot) return null;
+      const goalPan = getLotCenterPanX(eye);
+      const curPan = Number(eye.panX ?? 0);
+      if (Math.abs(goalPan - curPan) > 18) return null;
+      const canvasRect = canvas.getBoundingClientRect();
+      if (canvasRect.width < 40 || canvasRect.height < 40) return null;
+      const k = Math.max(0.5, Number(eye?.st?.k) || 2);
+      const ox = Number(eye?.ox) || 0;
+      const oy = Number(eye?.oy) || 0;
+      const b = getLotLogicalBounds(eye);
+      const lot = window.Lot?.state?.() || {};
+      const lotSpec = window.Lot?.LOT || { x0: -23, y0: 0, w: 20, h: 13 };
+      const tileW = 16;
+      const sx = b.w / (lotSpec.w * tileW);
+      const sy = b.h / (lotSpec.h * tileW);
+
+      let wx0 = b.x0 + 32;
+      let wy0 = b.y0 + 30;
+      let wx1 = b.x0 + b.w - 32;
+      let wy1 = b.y0 + b.h - 6;
+
+      if (kind === 'house') {
+        wx0 = b.x0 + 34;
+        wy0 = b.y0 + 22;
+        wx1 = b.x0 + b.w - 34;
+        wy1 = b.y0 + b.h - 4;
+      } else if (kind === 'ribbon') {
+        const HT = (window as any).HouseTiers;
+        const anc = HT && typeof HT.lotAnchors === 'function' ? HT.lotAnchors({ tier: lot?.tier || 0 }) : null;
+        const fx =
+          lotSpec.x0 * tileW +
+          (anc ? anc.doorX / (anc.scale || 1) : (lotSpec.w * tileW) / 2);
+        const gy = lotSpec.y0 * tileW + lotSpec.h * tileW - 16;
+        const lx0 = fx - 38;
+        const ly0 = gy - 54;
+        const lx1 = fx + 38;
+        const ly1 = gy + 10;
+        wx0 = b.x0 + (lx0 - lotSpec.x0 * tileW) * sx;
+        wy0 = b.y0 + (ly0 - lotSpec.y0 * tileW) * sy;
+        wx1 = b.x0 + (lx1 - lotSpec.x0 * tileW) * sx;
+        wy1 = b.y0 + (ly1 - lotSpec.y0 * tileW) * sy;
+      }
+
+      const vw = window.innerWidth || 390;
+      const vh = window.innerHeight || 844;
+      let left = Math.round(canvasRect.left + (wx0 + ox) * k);
+      let top = Math.round(canvasRect.top + (wy0 + oy) * k);
+      let right = Math.round(canvasRect.left + (wx1 + ox) * k);
+      let bottom = Math.round(canvasRect.top + (wy1 + oy) * k);
+
+      if (kind === 'ribbon') {
+        const minSpan = 84;
+        if (right - left < minSpan) {
+          const cx = (left + right) / 2;
+          left = Math.round(cx - minSpan / 2);
+          right = Math.round(cx + minSpan / 2);
+        }
+        if (bottom - top < minSpan) {
+          const cy = (top + bottom) / 2;
+          top = Math.round(cy - minSpan / 2);
+          bottom = Math.round(cy + minSpan / 2);
+        }
+      }
+
+      left = Math.max(8, Math.max(Math.floor(canvasRect.left + 4), left));
+      top = Math.max(8, Math.max(Math.floor(canvasRect.top + 4), top));
+      right = Math.min(vw - 8, Math.min(Math.ceil(canvasRect.right - 4), right));
+      bottom = Math.min(vh - 8, Math.min(Math.ceil(canvasRect.bottom - 4), bottom));
+
+      const maxH = Math.max(96, Math.floor(vh * 0.5));
+      if (bottom - top > maxH) {
+        const cy = Math.round((top + bottom) / 2);
+        top = Math.max(8, cy - Math.floor(maxH / 2));
+        bottom = Math.min(vh - 8, top + maxH);
+      }
+      if (right - left < 36 || bottom - top < 36) return null;
+
+      return {
+        left,
+        top,
+        width: right - left,
+        height: bottom - top,
+        right,
+        bottom,
+        radius: 16,
+      };
     },
     drawLotBackdrop: drawLotBackdropOnStreet,
     drawLotGlowAndLabel: drawLotGlowAndLabelOnStreet,
