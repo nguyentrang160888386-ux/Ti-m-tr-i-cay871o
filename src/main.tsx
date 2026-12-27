@@ -18,6 +18,7 @@ import './guildTutorial';
 import './gameplayTutorial';
 import './activeBuffsUI';
 import './xmasEventUI';
+import './blockPuzzlePromoUI';
 import './adminInspectUI';
 import * as taxEnforcementLogic from './taxEnforcementLogic';
 if (typeof window !== 'undefined') {
