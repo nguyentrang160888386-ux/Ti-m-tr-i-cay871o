@@ -7,7 +7,7 @@
 // - Yields cleanly whenever dialogs, sheets, tutorials, or house/lot modals open
 // ============================================================================
 
-import blockPuzzleIconUrl from './assets/images/block_puzzle_promo_icon_1798371694736.jpg';
+import blockPuzzleIconUrl from './assets/images/block_puzzle_promo_icon_1798372306189.jpg';
 import { getInternalGameV } from './antiCheat';
 import {
   BLOCK_PUZZLE_STORAGE_KEY,
@@ -50,10 +50,10 @@ const PROMO_CSS = `
 #${BANNER_ID} {
   position: absolute;
   left: 50%;
-  bottom: calc(74px + var(--safe-bottom, 0px));
+  bottom: calc(80px + var(--safe-bottom, 0px));
   z-index: 42;
   width: calc(100% - 20px);
-  max-width: 406px;
+  max-width: 392px;
   transform: translate3d(-50%, 14px, 0) scale(0.97);
   opacity: 0;
   pointer-events: none;
@@ -66,7 +66,7 @@ const PROMO_CSS = `
     linear-gradient(135deg, #d8f6ec 0%, #f4fbd9 54%, #ccf0f3 100%);
   background-size: 14px 14px, 14px 14px, 100% 100%;
   box-shadow: 0 5px 0 #1d3654, 0 14px 30px rgba(15, 29, 46, 0.34);
-  padding: 12px 12px 11px;
+  padding: 10px 12px 10px;
   color: #172b42;
   font-family: "Be Vietnam Pro", "Pangolin", system-ui, -apple-system, sans-serif;
   transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease;
@@ -598,6 +598,32 @@ function buildBannerEl(lang: PromoLang): HTMLElement {
   return el;
 }
 
+function computeBannerBottomPx(host: HTMLElement): number {
+  let bottomPx = 82;
+  try {
+    const hRect = host.getBoundingClientRect();
+    const bar = document.querySelector('.shop-bar');
+    if (bar instanceof HTMLElement) {
+      const bRect = bar.getBoundingClientRect();
+      if (bRect.height > 0) {
+        bottomPx = Math.max(bottomPx, Math.round(hRect.bottom - bRect.top + 8));
+      }
+    }
+    const dock = document.querySelector('.shop-stage .arrange-dock');
+    if (dock instanceof HTMLElement && dock.offsetHeight > 0) {
+      const dRect = dock.getBoundingClientRect();
+      if (dRect.height > 0) {
+        bottomPx = Math.max(bottomPx, Math.round(hRect.bottom - dRect.top + 8));
+      }
+    }
+  } catch {}
+  return bottomPx;
+}
+
+function positionBanner(el: HTMLElement, host: HTMLElement): void {
+  el.style.bottom = `${computeBannerBottomPx(host)}px`;
+}
+
 function mountOrUpdateBanner(): void {
   const host = document.getElementById('app') || document.body;
   if (!host) return;
@@ -615,18 +641,24 @@ function mountOrUpdateBanner(): void {
   if (!bannerEl) {
     ensureStyle();
     const el = buildBannerEl(lang);
+    positionBanner(el, host);
     host.appendChild(el);
     bannerEl = el;
     renderedLang = lang;
     requestAnimationFrame(() => {
       if (bannerEl === el) {
+        positionBanner(el, host);
         el.classList.add('is-visible');
       }
     });
-  } else if (!bannerEl.classList.contains('is-visible')) {
-    requestAnimationFrame(() => {
-      bannerEl?.classList.add('is-visible');
-    });
+  } else {
+    positionBanner(bannerEl, host);
+    if (!bannerEl.classList.contains('is-visible')) {
+      requestAnimationFrame(() => {
+        if (bannerEl) positionBanner(bannerEl, host);
+        bannerEl?.classList.add('is-visible');
+      });
+    }
   }
 }
 
