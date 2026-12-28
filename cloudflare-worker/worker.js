@@ -33,6 +33,7 @@ const ADMIN_PIN_LOCK_WINDOW_MS = 15 * 60 * 1000; // 15 phút
 
 const ALLOWED_ORIGINS = [
   'https://tiemtraicaysaigon.pages.dev',
+  'https://localhost',
   // Bản xem trước AI Studio (xóa 2 dòng dưới nếu bạn không cần test trực tiếp trên AI Studio)
   'https://ais-dev-eqt2khplc54jaxbwlnn5zl-571707160487.asia-southeast1.run.app',
   'https://ais-pre-eqt2khplc54jaxbwlnn5zl-571707160487.asia-southeast1.run.app',
